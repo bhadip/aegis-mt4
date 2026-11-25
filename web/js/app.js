@@ -1,5 +1,5 @@
 
-let chart, candleSeries, blLine, tpLine;
+let chart, candleSeries, blLine = null, tpLine = null;
 let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6' };
 let chartMode = 'overview';
 
@@ -9,14 +9,12 @@ function setStatus(msg, isErr) {
 }
 
 async function init() {
-    // 1. health
     try {
         const health = await fetch('/api/health').then(r => r.json());
         document.getElementById('version').textContent = 'v' + health.version;
         setStatus('Connected to Bridge (v' + health.version + ')');
     } catch (e) { setStatus('Bridge unreachable: ' + e.message, true); }
 
-    // 2. create chart + series (v4 API)
     try {
         chart = LightweightCharts.createChart(document.getElementById('chart'), {
             layout: { background: { color: '#0a0e1a' }, textColor: '#e5e7eb' },
@@ -30,16 +28,8 @@ async function init() {
         });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
-    // 3. price lines
-    try {
-        blLine = candleSeries.createPriceLine({ price: parseFloat(document.getElementById('buy-limit').value) || 15280, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
-        tpLine = candleSeries.createPriceLine({ price: parseFloat(document.getElementById('take-profit').value) || 15440, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
-    } catch (e) { console.error('price line', e); }
-
-    // 4. wire UI BEFORE loading data so buttons always respond
     wireUI();
 
-    // 5. live websocket
     try {
         const ws = new WebSocket('ws://' + window.location.host);
         ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); };
@@ -47,7 +37,6 @@ async function init() {
         ws.onerror = () => setStatus('WebSocket error', true);
     } catch (e) { console.error('ws', e); }
 
-    // 6. load candles
     await loadCandles();
 }
 
@@ -70,8 +59,21 @@ async function loadCandles() {
     try {
         const res = await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=H1');
         const data = await res.json();
+        
+        // Remove old price lines before setting new data
+        if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
+        if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
+
         candleSeries.setData(data.candles);
         chart.timeScale().fitContent();
+
+        // Create price lines AFTER data is set so they render correctly
+        const blPrice = parseFloat(document.getElementById('buy-limit').value) || 15280;
+        const tpPrice = parseFloat(document.getElementById('take-profit').value) || 15440;
+        
+        blLine = candleSeries.createPriceLine({ price: blPrice, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
+        tpLine = candleSeries.createPriceLine({ price: tpPrice, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
+        
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }
 
@@ -90,7 +92,7 @@ async function placeOrder() {
     if (confirm('Place BUY LIMIT on ' + symbol + ' at ' + bl + ' with TP ' + tp + ' and ' + lots + ' lots?')) {
         const payload = { accountId: '502563413', action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp };
         await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        document.getElementById('lot-size').value = 0.01; // auto-reset
+        document.getElementById('lot-size').value = 0.01;
         alert('Order queued for MT4. Lot size reset to 0.01.');
     }
 }

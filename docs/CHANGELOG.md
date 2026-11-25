@@ -1,12 +1,14 @@
 # Changelog
 
-## [0.2.1] - 2026-11-26
+## [0.2.2] - 2026-11-26
 ### Fixed
-- Blank chart & dead buttons: pinned `lightweight-charts` to **v4.2.0** (unpkg `latest` was serving v5, which removed `addCandlestickSeries`).
-- Wired UI event listeners **before** loading candle data so controls respond even if data fetch fails.
-- Corrected malformed `</div>` tag in `index.html`.
-- Added `try/catch` + status-line error surfacing across chart init, price lines, WebSocket, and candle load.
-- Added regression test #5 asserting the chart library is pinned to `@4`.
+- Missing TP line: moved `createPriceLine` calls to *after* `setData()` in `loadCandles()` (v4 requires data to initialize price scale correctly).
+- Added logic to `removePriceLine` when switching symbols to prevent duplicate lines.
+- Widened mock data volatility in `server.js` so both Buy-Limit (15280) and TP (15440) fall clearly within the visible candle range.
+
+## [0.2.1]
+### Fixed
+- Pinned lightweight-charts to v4.2.0; wired UI before data; fixed malformed </div>.
 
 ## [0.2.0]
 ### Added
