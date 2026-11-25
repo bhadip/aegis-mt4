@@ -1,11 +1,16 @@
 # Changelog
 
-## [0.5.0] - 2026-11-26
+## [0.6.0] - 2026-11-26
 ### Added
-- **Trend Projection**: High and Low trend curves now extend 5 candles into the future with dashed yellow lines.
-- **Arrow Markers**: Added 'TP?' and 'Entry?' arrow markers at the end of projections to visually indicate Take Profit and Buy-Limit entry zones.
-- **Slope Calculation**: Projection direction based on the slope of the last 3 data points, showing trend continuation.
-- **New Endpoint**: `/api/trend-data` now returns `projectedHighs` and `projectedLows` arrays.
+- **Manual Drawing Tool**: Replaced algorithmic trend lines with user-controlled drawing.
+- **Draw High/Low Trend Buttons**: Click to activate mode, then click on the chart to place points at candle Highs or Lows.
+- **Smart Smoothing**: Uses Catmull-Rom spline to draw a smooth curve through 3+ clicked points, or a straight line for 2 points.
+- **Auto Projection**: Calculates the slope of the final segment of the drawn curve and projects it 5 candles into the future.
+- **Clear Controls**: Dedicated buttons to clear High or Low drawings independently.
+
+## [0.5.0]
+### Added
+- Trend projection with arrow markers.
 
 ## [0.4.1]
 ### Fixed

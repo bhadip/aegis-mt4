@@ -41,12 +41,25 @@
                 <button id="place-order" class="btn-primary">Activate Monitoring & Place Order</button>
             </div>
             <div class="panel">
+                <h3>Drawing Tools</h3>
+                <p class="hint" style="margin-top:0; margin-bottom:0.5rem;">Click a mode, then click on the chart to add points. Click 'Stop' when done.</p>
+                <div class="drawing-buttons">
+                    <button id="btn-draw-high" class="btn-draw">Draw High Trend</button>
+                    <button id="btn-draw-low" class="btn-draw">Draw Low Trend</button>
+                    <button id="btn-stop-draw" class="btn-stop">Stop Drawing</button>
+                    <button id="btn-clear-high" class="btn-clear">Clear High</button>
+                    <button id="btn-clear-low" class="btn-clear">Clear Low</button>
+                </div>
+                <p id="draw-status" class="hint">Mode: Inactive</p>
+            </div>
+            <div class="panel">
                 <h3>Colors</h3>
                 <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
                 <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
                 <div class="color-row"><span>Support</span><input type="color" id="color-support" value="#8b5cf6"></div>
                 <div class="color-row"><span>Resistance</span><input type="color" id="color-resistance" value="#ef4444"></div>
-                <div class="color-row"><span>Trend Line</span><input type="color" id="color-trend" value="#10b981"></div>
+                <div class="color-row"><span>High Trend</span><input type="color" id="color-high-trend" value="#ef4444"></div>
+                <div class="color-row"><span>Low Trend</span><input type="color" id="color-low-trend" value="#a855f7"></div>
             </div>
             <div class="panel">
                 <h3>Open Positions</h3>

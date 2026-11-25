@@ -1,14 +1,25 @@
 
 let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
-let highTrendSeries = null, lowTrendSeries = null, highProjectionSeries = null, lowProjectionSeries = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7', projection: '#fbbf24' };
+let highTrendSeries = null, lowTrendSeries = null;
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7' };
 let chartMode = 'overview';
+
+// Drawing state
+let isDrawing = false;
+let drawMode = null; // 'high' or 'low'
+let userHighPoints = [];
+let userLowPoints = [];
 
 function setStatus(msg, isErr) {
     const s = document.getElementById('account-status');
     if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
 }
 
+function setDrawStatus(msg) {
+    document.getElementById('draw-status').textContent = 'Mode: ' + msg;
+}
+
+// Catmull-Rom Spline for smoothing user points
 function getSplinePoints(points, segments = 5) {
     if (points.length < 2) return points;
     const result = [];
@@ -54,13 +65,11 @@ async function init() {
         });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
-        highProjectionSeries = chart.addLineSeries({ color: colors.projection, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, crosshairMarkerVisible: false, title: 'High Projection' });
-        lowProjectionSeries = chart.addLineSeries({ color: colors.projection, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, crosshairMarkerVisible: false, title: 'Low Projection' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
     wireUI();
+    setupDrawing();
     await loadCandles();
-    await loadTrendCurves();
     await loadPositions();
     await loadOrders();
     await loadPatterns();
@@ -70,6 +79,80 @@ async function init() {
         ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); };
         ws.onclose = () => setStatus('WebSocket closed', true);
     } catch (e) { console.error('ws', e); }
+}
+
+function setupDrawing() {
+    chart.subscribeClick((param) => {
+        if (!isDrawing || !param.time || !param.point) return;
+        const price = candleSeries.coordinateToPrice(param.point.y);
+        if (price === null) return;
+        const point = { time: param.time, value: price };
+
+        if (drawMode === 'high') {
+            userHighPoints.push(point);
+            userHighPoints.sort((a, b) => a.time - b.time);
+            updateTrendSeries('high');
+        } else if (drawMode === 'low') {
+            userLowPoints.push(point);
+            userLowPoints.sort((a, b) => a.time - b.time);
+            updateTrendSeries('low');
+        }
+    });
+
+    document.getElementById('btn-draw-high').addEventListener('click', () => {
+        isDrawing = true; drawMode = 'high';
+        document.getElementById('btn-draw-high').classList.add('active');
+        document.getElementById('btn-draw-low').classList.remove('active');
+        setDrawStatus('Drawing HIGH Trend (Click chart)');
+    });
+    document.getElementById('btn-draw-low').addEventListener('click', () => {
+        isDrawing = true; drawMode = 'low';
+        document.getElementById('btn-draw-low').classList.add('active');
+        document.getElementById('btn-draw-high').classList.remove('active');
+        setDrawStatus('Drawing LOW Trend (Click chart)');
+    });
+    document.getElementById('btn-stop-draw').addEventListener('click', () => {
+        isDrawing = false; drawMode = null;
+        document.getElementById('btn-draw-high').classList.remove('active');
+        document.getElementById('btn-draw-low').classList.remove('active');
+        setDrawStatus('Inactive');
+    });
+    document.getElementById('btn-clear-high').addEventListener('click', () => {
+        userHighPoints = []; highTrendSeries.setData([]);
+    });
+    document.getElementById('btn-clear-low').addEventListener('click', () => {
+        userLowPoints = []; lowTrendSeries.setData([]);
+    });
+}
+
+function updateTrendSeries(type) {
+    const points = type === 'high' ? userHighPoints : userLowPoints;
+    const series = type === 'high' ? highTrendSeries : lowTrendSeries;
+    const color = type === 'high' ? colors.highTrend : colors.lowTrend;
+    
+    if (points.length === 0) { series.setData([]); return; }
+    
+    // Smooth the user's clicked points
+    const smoothed = getSplinePoints(points, 5);
+    
+    // Project forward based on the slope of the last segment of the smoothed curve
+    const last = smoothed[smoothed.length - 1];
+    const prev = smoothed.length > 1 ? smoothed[smoothed.length - 2] : last;
+    const timeDiff = last.time - prev.time;
+    const valueDiff = last.value - prev.value;
+    const slope = timeDiff !== 0 ? valueDiff / timeDiff : 0;
+    
+    const projection = [];
+    const interval = 3600; // 1 hour
+    for (let i = 1; i <= 5; i++) {
+        projection.push({
+            time: last.time + (i * interval),
+            value: last.value + (slope * i * interval)
+        });
+    }
+    
+    series.applyOptions({ color: color });
+    series.setData([...smoothed, ...projection]);
 }
 
 function wireUI() {
@@ -84,13 +167,10 @@ function wireUI() {
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; if (supportLine) supportLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
-    document.getElementById('color-trend').addEventListener('input', e => { 
-        colors.highTrend = e.target.value; colors.lowTrend = e.target.value; 
-        if (highTrendSeries) highTrendSeries.applyOptions({ color: e.target.value }); 
-        if (lowTrendSeries) lowTrendSeries.applyOptions({ color: e.target.value }); 
-    });
+    document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
+    document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
     
-    document.getElementById('symbol-select').addEventListener('change', () => { loadCandles(); loadTrendCurves(); });
+    document.getElementById('symbol-select').addEventListener('change', loadCandles);
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
     document.getElementById('place-order').addEventListener('click', placeOrder);
@@ -119,47 +199,6 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
-}
-
-async function loadTrendCurves() {
-    try {
-        const res = await fetch('/api/trend-data?lookback=10&projection=5');
-        const data = await res.json();
-        
-        const smoothHighs = getSplinePoints(data.highs, 5);
-        const smoothLows = getSplinePoints(data.lows, 5);
-        
-        highTrendSeries.setData(smoothHighs);
-        lowTrendSeries.setData(smoothLows);
-        
-        // Add projection markers at the end
-        const lastHigh = smoothHighs[smoothHighs.length - 1];
-        const lastLow = smoothLows[smoothLows.length - 1];
-        const projectedHighEnd = data.projectedHighs[data.projectedHighs.length - 1];
-        const projectedLowEnd = data.projectedLows[data.projectedLows.length - 1];
-        
-        // Set projection series with arrow-like markers
-        const highProjData = [
-            { time: lastHigh.time, value: lastHigh.value },
-            ...data.projectedHighs.map(p => ({ time: p.time, value: p.value }))
-        ];
-        const lowProjData = [
-            { time: lastLow.time, value: lastLow.value },
-            ...data.projectedLows.map(p => ({ time: p.time, value: p.value }))
-        ];
-        
-        highProjectionSeries.setData(highProjData);
-        lowProjectionSeries.setData(lowProjData);
-        
-        // Add markers at the end of projections
-        highProjectionSeries.setMarkers([
-            { time: projectedHighEnd.time, position: 'aboveBar', color: colors.projection, shape: 'arrowUp', text: 'TP?' }
-        ]);
-        lowProjectionSeries.setMarkers([
-            { time: projectedLowEnd.time, position: 'belowBar', color: colors.projection, shape: 'arrowUp', text: 'Entry?' }
-        ]);
-        
-    } catch (e) { console.error('Trend curve load failed', e); }
 }
 
 async function loadPositions() {
