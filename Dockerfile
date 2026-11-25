@@ -8,5 +8,5 @@ COPY bridge ./bridge
 COPY web ./web
 RUN mkdir -p /app/bridge/data
 EXPOSE 8765
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -fsS http://localhost:8765/api/health || exit 1
+HEALTHCHECK --start-period=3s --interval=5s --timeout=3s --retries=3 CMD curl -fsS http://127.0.0.1:8765/api/health || exit 1
 CMD ["node", "bridge/server.js"]
