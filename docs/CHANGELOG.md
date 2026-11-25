@@ -1,13 +1,16 @@
 # Changelog
 
-## [0.3.0] - 2026-11-26
+## [0.4.0] - 2026-11-26
 ### Added
-- **Resistance Line**: Input, color picker, and red dashed line on chart.
-- **Open Positions Panel**: Lists active trades with P/L, TP, SL, and 'Focus' button.
-- **Pending Orders Panel**: Lists pending orders with 'Focus' button.
-- **Pattern Analysis Panel**: Displays detected candle patterns (mock data for v0.3.0).
-- **Trend Line Overlay**: `LineSeries` connecting swing points (mock uptrend/downtrend).
-- **Focus Mode Logic**: Clicking 'Focus' on a trade switches chart mode (full filtering in v0.4.0).
+- **Dynamic High/Low Trend Curves**: Replaced mock trend line with two separate curves.
+- **High Trend (Red)**: Connects the `high` prices of the last 10 candles with a smooth spline curve (for TP projection).
+- **Low Trend (Purple)**: Connects the `low` prices of the last 10 candles with a smooth spline curve (for Buy-Limit entry projection).
+- **Spline Interpolation**: Implemented Catmull-Rom spline algorithm in `app.js` to generate smooth curves from discrete candle data.
+- **New Endpoint**: `/api/trend-data` serves the recent highs/lows for curve calculation.
+
+## [0.3.0]
+### Added
+- Resistance line, Positions/Orders panels, Pattern analysis, Trend line overlay.
 
 ## [0.2.2]
 ### Fixed

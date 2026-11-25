@@ -1,11 +1,36 @@
 
-let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null, trendLineSeries = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', trend: '#10b981' };
+let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
+let highTrendSeries = null, lowTrendSeries = null;
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7' };
 let chartMode = 'overview';
 
 function setStatus(msg, isErr) {
     const s = document.getElementById('account-status');
     if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
+}
+
+// Catmull-Rom Spline Interpolation for smooth curves
+function getSplinePoints(points, tension = 0.5, segments = 10) {
+    if (points.length < 2) return points;
+    const result = [];
+    for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[Math.max(0, i - 1)];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[Math.min(points.length - 1, i + 2)];
+        for (let t = 0; t <= 1; t += 1 / segments) {
+            const t2 = t * t;
+            const t3 = t2 * t;
+            const q0 = -t3 + 2 * t2 - t;
+            const q1 = 3 * t3 - 5 * t2 + 2;
+            const q2 = -3 * t3 + 4 * t2 + t;
+            const q3 = t3 - t2;
+            const x = 0.5 * (q0 * p0.time + q1 * p1.time + q2 * p2.time + q3 * p3.time);
+            const y = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
+            result.push({ time: Math.round(x), value: y });
+        }
+    }
+    return result;
 }
 
 async function init() {
@@ -26,16 +51,18 @@ async function init() {
             upColor: '#10b981', downColor: '#ef4444', borderVisible: false,
             wickUpColor: '#10b981', wickDownColor: '#ef4444'
         });
-        // Trend line series (LineSeries overlay)
-        trendLineSeries = chart.addLineSeries({ color: colors.trend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false });
+        // High Trend Series (Red Curve)
+        highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
+        // Low Trend Series (Purple Curve)
+        lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
     wireUI();
     await loadCandles();
+    await loadTrendCurves();
     await loadPositions();
     await loadOrders();
     await loadPatterns();
-    await loadTrendLines();
 
     try {
         const ws = new WebSocket('ws://' + window.location.host);
@@ -56,9 +83,13 @@ function wireUI() {
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; if (supportLine) supportLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
-    document.getElementById('color-trend').addEventListener('input', e => { colors.trend = e.target.value; if (trendLineSeries) trendLineSeries.applyOptions({ color: e.target.value }); });
+    document.getElementById('color-trend').addEventListener('input', e => { 
+        colors.highTrend = e.target.value; colors.lowTrend = e.target.value; 
+        if (highTrendSeries) highTrendSeries.applyOptions({ color: e.target.value }); 
+        if (lowTrendSeries) lowTrendSeries.applyOptions({ color: e.target.value }); 
+    });
     
-    document.getElementById('symbol-select').addEventListener('change', () => { loadCandles(); loadTrendLines(); });
+    document.getElementById('symbol-select').addEventListener('change', () => { loadCandles(); loadTrendCurves(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
     document.getElementById('place-order').addEventListener('click', placeOrder);
@@ -80,7 +111,7 @@ async function loadCandles() {
         const blPrice = parseFloat(document.getElementById('buy-limit').value) || 15280;
         const tpPrice = parseFloat(document.getElementById('take-profit').value) || 15440;
         const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
-        const supPrice = blPrice - 100; // Mock support
+        const supPrice = blPrice - 100;
 
         blLine = candleSeries.createPriceLine({ price: blPrice, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: tpPrice, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
@@ -89,14 +120,18 @@ async function loadCandles() {
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }
 
-async function loadTrendLines() {
+async function loadTrendCurves() {
     try {
-        const res = await fetch('/api/trendlines');
+        const res = await fetch('/api/trend-data?lookback=10');
         const data = await res.json();
-        // Combine uptrend and downtrend for display (in v0.4.0, user will toggle)
-        const combined = [...data.uptrend, ...data.downtrend].sort((a, b) => a.time - b.time);
-        trendLineSeries.setData(combined);
-    } catch (e) { console.error('Trend line load failed', e); }
+        
+        // Apply spline interpolation to create smooth curves
+        const smoothHighs = getSplinePoints(data.highs, 0.5, 5);
+        const smoothLows = getSplinePoints(data.lows, 0.5, 5);
+        
+        highTrendSeries.setData(smoothHighs);
+        lowTrendSeries.setData(smoothLows);
+    } catch (e) { console.error('Trend curve load failed', e); }
 }
 
 async function loadPositions() {
@@ -156,7 +191,6 @@ async function loadPatterns() {
 window.focusTrade = function(ticket) {
     setMode('focus');
     setStatus(`Focus Mode: Trade #${ticket}`, false);
-    // In v0.4.0, this will filter chart lines to show only this trade's TP/SL
 };
 
 function setMode(mode) {

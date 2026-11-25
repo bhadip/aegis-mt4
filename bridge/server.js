@@ -55,6 +55,29 @@ app.get('/api/candles', (req, res) => {
     res.json({ symbol, tf, candles });
 });
 
+// NEW: Trend data endpoint (last 10 candles' highs and lows)
+app.get('/api/trend-data', (req, res) => {
+    const { symbol = '.ND-', tf = 'H1', lookback = 10 } = req.query;
+    const basePrice = symbol === 'XAUUSD' ? 2640 : 15280;
+    const baseTime = Math.floor(Date.now() / 1000) - (500 * 3600);
+    
+    // Generate mock candles for the last 'lookback' period
+    const recentCandles = [];
+    let t = baseTime + (500 - parseInt(lookback)) * 3600;
+    for (let i = 0; i < parseInt(lookback); i++) {
+        const open = basePrice + (Math.random() - 0.5) * 200;
+        const close = open + (Math.random() - 0.5) * 150;
+        const high = Math.max(open, close) + Math.random() * 50;
+        const low = Math.min(open, close) - Math.random() * 50;
+        recentCandles.push({ time: t + (i * 3600), high, low });
+    }
+    
+    res.json({
+        highs: recentCandles.map(c => ({ time: c.time, value: c.high })),
+        lows: recentCandles.map(c => ({ time: c.time, value: c.low }))
+    });
+});
+
 // Mock positions
 app.get('/api/positions', (req, res) => {
     res.json([
@@ -77,24 +100,6 @@ app.get('/api/patterns', (req, res) => {
         { name: 'Bullish Engulfing', time: Math.floor(Date.now() / 1000) - 7200, location: 15280, type: 'bullish' },
         { name: 'Doji Star', time: Math.floor(Date.now() / 1000) - 14400, location: 15350, type: 'neutral' }
     ]);
-});
-
-// Mock trend lines (connects last 5 swing lows for uptrend)
-app.get('/api/trendlines', (req, res) => {
-    const baseTime = Math.floor(Date.now() / 1000) - (500 * 3600);
-    res.json({
-        uptrend: [
-            { time: baseTime + 490 * 3600, value: 15100 },
-            { time: baseTime + 493 * 3600, value: 15150 },
-            { time: baseTime + 496 * 3600, value: 15200 },
-            { time: baseTime + 499 * 3600, value: 15250 }
-        ],
-        downtrend: [
-            { time: baseTime + 480 * 3600, value: 15400 },
-            { time: baseTime + 485 * 3600, value: 15350 },
-            { time: baseTime + 490 * 3600, value: 15300 }
-        ]
-    });
 });
 
 app.use(express.static(path.join(__dirname, '..', 'web')));
