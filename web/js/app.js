@@ -1,6 +1,6 @@
 
-let chart, candleSeries, blLine = null, tpLine = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6' };
+let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null, trendLineSeries = null;
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', trend: '#10b981' };
 let chartMode = 'overview';
 
 function setStatus(msg, isErr) {
@@ -26,29 +26,39 @@ async function init() {
             upColor: '#10b981', downColor: '#ef4444', borderVisible: false,
             wickUpColor: '#10b981', wickDownColor: '#ef4444'
         });
+        // Trend line series (LineSeries overlay)
+        trendLineSeries = chart.addLineSeries({ color: colors.trend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
     wireUI();
+    await loadCandles();
+    await loadPositions();
+    await loadOrders();
+    await loadPatterns();
+    await loadTrendLines();
 
     try {
         const ws = new WebSocket('ws://' + window.location.host);
         ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); };
         ws.onclose = () => setStatus('WebSocket closed', true);
-        ws.onerror = () => setStatus('WebSocket error', true);
     } catch (e) { console.error('ws', e); }
-
-    await loadCandles();
 }
 
 function wireUI() {
     const bl = document.getElementById('buy-limit');
     const tp = document.getElementById('take-profit');
+    const res = document.getElementById('resistance');
     if (bl) bl.addEventListener('input', e => { if (blLine) blLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (tp) tp.addEventListener('input', e => { if (tpLine) tpLine.applyOptions({ price: parseFloat(e.target.value) }); });
+    if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
+    
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
-    document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; });
-    document.getElementById('symbol-select').addEventListener('change', loadCandles);
+    document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; if (supportLine) supportLine.applyOptions({ color: e.target.value }); });
+    document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
+    document.getElementById('color-trend').addEventListener('input', e => { colors.trend = e.target.value; if (trendLineSeries) trendLineSeries.applyOptions({ color: e.target.value }); });
+    
+    document.getElementById('symbol-select').addEventListener('change', () => { loadCandles(); loadTrendLines(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
     document.getElementById('place-order').addEventListener('click', placeOrder);
@@ -59,29 +69,100 @@ async function loadCandles() {
     try {
         const res = await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=H1');
         const data = await res.json();
-        
-        // Remove old price lines before setting new data
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
+        if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
+        if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
 
         candleSeries.setData(data.candles);
         chart.timeScale().fitContent();
 
-        // Create price lines AFTER data is set so they render correctly
         const blPrice = parseFloat(document.getElementById('buy-limit').value) || 15280;
         const tpPrice = parseFloat(document.getElementById('take-profit').value) || 15440;
-        
+        const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
+        const supPrice = blPrice - 100; // Mock support
+
         blLine = candleSeries.createPriceLine({ price: blPrice, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: tpPrice, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
-        
+        resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
+        supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }
+
+async function loadTrendLines() {
+    try {
+        const res = await fetch('/api/trendlines');
+        const data = await res.json();
+        // Combine uptrend and downtrend for display (in v0.4.0, user will toggle)
+        const combined = [...data.uptrend, ...data.downtrend].sort((a, b) => a.time - b.time);
+        trendLineSeries.setData(combined);
+    } catch (e) { console.error('Trend line load failed', e); }
+}
+
+async function loadPositions() {
+    try {
+        const res = await fetch('/api/positions');
+        const positions = await res.json();
+        const list = document.getElementById('positions-list');
+        list.innerHTML = positions.map(p => `
+            <div class="data-item">
+                <div class="data-item-header">
+                    <span class="data-item-symbol">${p.symbol}</span>
+                    <span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span>
+                </div>
+                <div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div>
+                <div class="data-item-header">
+                    <span class="data-item-details">Current: ${p.current}</span>
+                    <span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span>
+                </div>
+                <button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button>
+            </div>
+        `).join('');
+    } catch (e) { console.error('Positions load failed', e); }
+}
+
+async function loadOrders() {
+    try {
+        const res = await fetch('/api/orders');
+        const orders = await res.json();
+        const list = document.getElementById('orders-list');
+        list.innerHTML = orders.map(o => `
+            <div class="data-item">
+                <div class="data-item-header">
+                    <span class="data-item-symbol">${o.symbol}</span>
+                    <span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span>
+                </div>
+                <div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div>
+                <button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button>
+            </div>
+        `).join('');
+    } catch (e) { console.error('Orders load failed', e); }
+}
+
+async function loadPatterns() {
+    try {
+        const res = await fetch('/api/patterns');
+        const patterns = await res.json();
+        const list = document.getElementById('patterns-list');
+        list.innerHTML = patterns.map(p => `
+            <div class="pattern-item">
+                <span class="pattern-name">${p.name}</span>
+                <span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span>
+            </div>
+        `).join('');
+    } catch (e) { console.error('Patterns load failed', e); }
+}
+
+window.focusTrade = function(ticket) {
+    setMode('focus');
+    setStatus(`Focus Mode: Trade #${ticket}`, false);
+    // In v0.4.0, this will filter chart lines to show only this trade's TP/SL
+};
 
 function setMode(mode) {
     chartMode = mode;
     document.getElementById('mode-overview').classList.toggle('active', mode === 'overview');
     document.getElementById('mode-focus').classList.toggle('active', mode === 'focus');
-    console.log('Chart mode:', mode);
 }
 
 async function placeOrder() {

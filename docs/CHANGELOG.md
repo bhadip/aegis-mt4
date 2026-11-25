@@ -1,10 +1,17 @@
 # Changelog
 
-## [0.2.2] - 2026-11-26
+## [0.3.0] - 2026-11-26
+### Added
+- **Resistance Line**: Input, color picker, and red dashed line on chart.
+- **Open Positions Panel**: Lists active trades with P/L, TP, SL, and 'Focus' button.
+- **Pending Orders Panel**: Lists pending orders with 'Focus' button.
+- **Pattern Analysis Panel**: Displays detected candle patterns (mock data for v0.3.0).
+- **Trend Line Overlay**: `LineSeries` connecting swing points (mock uptrend/downtrend).
+- **Focus Mode Logic**: Clicking 'Focus' on a trade switches chart mode (full filtering in v0.4.0).
+
+## [0.2.2]
 ### Fixed
-- Missing TP line: moved `createPriceLine` calls to *after* `setData()` in `loadCandles()` (v4 requires data to initialize price scale correctly).
-- Added logic to `removePriceLine` when switching symbols to prevent duplicate lines.
-- Widened mock data volatility in `server.js` so both Buy-Limit (15280) and TP (15440) fall clearly within the visible candle range.
+- Moved price line creation after `setData()`; widened mock data range.
 
 ## [0.2.1]
 ### Fixed

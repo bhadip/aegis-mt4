@@ -33,6 +33,8 @@
                 <input type="number" id="buy-limit" step="0.01" value="15280.00">
                 <label>Take Profit</label>
                 <input type="number" id="take-profit" step="0.01" value="15440.00">
+                <label>Resistance Price</label>
+                <input type="number" id="resistance" step="0.01" value="15480.00">
                 <label>Lot Size <span class="badge">Default: 0.01</span></label>
                 <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
                 <p class="hint">Resets to 0.01 after order placement.</p>
@@ -43,6 +45,20 @@
                 <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
                 <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
                 <div class="color-row"><span>Support</span><input type="color" id="color-support" value="#8b5cf6"></div>
+                <div class="color-row"><span>Resistance</span><input type="color" id="color-resistance" value="#ef4444"></div>
+                <div class="color-row"><span>Trend Line</span><input type="color" id="color-trend" value="#10b981"></div>
+            </div>
+            <div class="panel">
+                <h3>Open Positions</h3>
+                <div id="positions-list" class="data-list"></div>
+            </div>
+            <div class="panel">
+                <h3>Pending Orders</h3>
+                <div id="orders-list" class="data-list"></div>
+            </div>
+            <div class="panel">
+                <h3>Pattern Analysis</h3>
+                <div id="patterns-list" class="data-list"></div>
             </div>
         </aside>
         <section class="chart-container">
