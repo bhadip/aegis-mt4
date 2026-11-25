@@ -1,39 +1,37 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.1.1      |
+//|                                  Aegis Trading System v0.1.2     |
 //+------------------------------------------------------------------+
 #property strict
-#property version "0.1.1"
 
 // --- Configuration ---
-// IMPORTANT: Add this exact URL to MT4: Tools -> Options -> Expert Advisors -> Allow WebRequest
+// IMPORTANT: add this exact URL to MT4: Tools -> Options -> Expert Advisors -> Allow WebRequest
 input string InpBridgeHost   = "192.168.50.2";  // psth1 host IP
-input int    InpBridgePort   = 8765;             // Bridge port
+input int    InpBridgePort   = 8765;            // Bridge port
 input string InpAccountId    = "12345678";      // MT4 Account Number
-input int    InpStatePushMs  = 500;              // State snapshot frequency (ms)
+input int    InpStatePushMs  = 500;             // State snapshot frequency (ms)
 
 string BridgeBaseURL;
 string BridgeStateURL;
 string BridgeCommandsURL;
 string LastCommandId = "0";
-int StatePushCounter = 0;
+int    StatePushCounter = 0;
 
 //+------------------------------------------------------------------+
-//| Expert initialization function                                   |
+//| Expert initialization                                            |
 //+------------------------------------------------------------------+
 int OnInit() {
-    BridgeBaseURL = "http://" + InpBridgeHost + ":" + IntegerToString(InpBridgePort);
-    BridgeStateURL = BridgeBaseURL + "/api/state?accountId=" + InpAccountId;
-    BridgeCommandsURL = BridgeBaseURL + "/api/commands?accountId=" + InpAccountId + "&lastId=" + LastCommandId;
-    
-    // 10ms timer for responsive command polling
-    EventSetMillisecondTimer(10);
-    Print("[AegisMT4] Initialized. Target: ", BridgeBaseURL, " Account: ", InpAccountId);
+    BridgeBaseURL    = "http://" + InpBridgeHost + ":" + IntegerToString(InpBridgePort);
+    BridgeStateURL   = BridgeBaseURL + "/api/state?accountId=" + InpAccountId;
+    BridgeCommandsURL= BridgeBaseURL + "/api/commands?accountId=" + InpAccountId + "&lastId=" + LastCommandId;
+
+    EventSetMillisecondTimer(10);   // 10ms command polling
+    Print("[AegisMT4] Initialized. Target=", BridgeBaseURL, " Account=", InpAccountId);
     return(INIT_SUCCEEDED);
 }
 
 //+------------------------------------------------------------------+
-//| Expert deinitialization function                                 |
+//| Expert deinitialization                                          |
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason) {
     EventKillTimer();
@@ -41,15 +39,11 @@ void OnDeinit(const int reason) {
 }
 
 //+------------------------------------------------------------------+
-//| Timer function (10ms interval)                                   |
+//| Timer (10ms)                                                     |
 //+------------------------------------------------------------------+
 void OnTimer() {
     StatePushCounter += 10;
-    
-    // 1. Poll for new commands from bridge (fast path)
     CheckForCommands();
-    
-    // 2. Push state snapshot to bridge (throttled to avoid WebRequest blocking)
     if(StatePushCounter >= InpStatePushMs) {
         PushStateSnapshot();
         StatePushCounter = 0;
@@ -57,45 +51,44 @@ void OnTimer() {
 }
 
 //+------------------------------------------------------------------+
-//| Fetch and execute commands from bridge                           |
+//| Poll bridge for new commands (GET)                               |
 //+------------------------------------------------------------------+
 void CheckForCommands() {
-    string url = BridgeCommandsURL;
-    char post_data[];
-    char result_data[];
     string headers = "Accept: application/json\r\n";
-    
-    int res = WebRequest("GET", url, headers, 2000, post_data, result_data);
+    char   post_data[];          // empty body for GET
+    char   result_data[];
+    string result_headers;       // 7th arg required by MQL4 overload
+
+    int res = WebRequest("GET", BridgeCommandsURL, headers, 2000, post_data, result_data, result_headers);
     if(res == 200) {
         string json_str = CharArrayToString(result_data);
-        if(StringLen(json_str) > 2) { // Simple check for non-empty JSON array/object
-            // TODO: Parse JSON and execute trades (e.g., if action == "OPEN")
-            // For v0.1.1 scaffolding, we just update the lastId to prevent re-polling
-            // In v0.2.0, we will add a lightweight JSON parser or use a known format
+        if(StringLen(json_str) > 2) {
+            // TODO v0.2.0: parse command JSON and execute OrderSend(), then update LastCommandId
             Print("[AegisMT4] Command received. (Parser pending v0.2.0)");
         }
     }
 }
 
 //+------------------------------------------------------------------+
-//| Push account state and multi-TF candle data to bridge            |
+//| Push account state snapshot to bridge (POST)                     |
 //+------------------------------------------------------------------+
 void PushStateSnapshot() {
-    // Build a simple JSON payload (MQL4 lacks native JSON, so we construct manually)
     string payload = "{\"accountId\":\"" + InpAccountId + "\",";
-    payload += "\"balance\":" + DoubleToString(AccountBalance(), 2) + ",";
-    payload += "\"equity\":" + DoubleToString(AccountEquity(), 2) + ",";
-    payload += "\"margin\":" + DoubleToString(AccountMargin(), 2) + ",";
-    payload += "\"openOrders\":" + IntegerToString(OrdersTotal()) + "}";
-    
-    char post_data[];
-    StringToCharArray(payload, post_data, 0, StringLen(payload), CP_UTF8);
-    char result_data[];
+    payload += "\"balance\":"  + DoubleToString(AccountBalance(), 2) + ",";
+    payload += "\"equity\":"   + DoubleToString(AccountEquity(), 2)  + ",";
+    payload += "\"margin\":"   + DoubleToString(AccountMargin(), 2)  + ",";
+    payload += "\"openOrders\":"+ IntegerToString(OrdersTotal()) + "}";
+
+    char   post_data[];
+    StringToCharArray(payload, post_data, 0, WHOLE_ARRAY, CP_UTF8);
+    ArrayResize(post_data, ArraySize(post_data) - 1);   // drop trailing null
+
+    char   result_data[];
+    string result_headers;       // 7th arg required by MQL4 overload
     string headers = "Content-Type: application/json\r\n";
-    
-    int res = WebRequest("POST", BridgeStateURL, headers, 2000, post_data, result_data);
+
+    int res = WebRequest("POST", BridgeStateURL, headers, 2000, post_data, result_data, result_headers);
     if(res != 200) {
-        // Silent fail or occasional print to avoid log spam
-        // Print("[AegisMT4] WebRequest failed: ", res, " (Ensure URL is in Allow WebRequest list)");
+        // silent; check MT4 "Allow WebRequest" whitelist if state never arrives
     }
 }

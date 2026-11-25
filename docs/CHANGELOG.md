@@ -1,9 +1,17 @@
 # Changelog
 
-## [0.1.1] - 2026-11-25
+## [0.1.2] - 2026-11-26
 ### Fixed
-- Resolved IPv6 `localhost` resolution failure in `scripts/test.sh`.
+- MQL4 `WebRequest()` calls corrected to the 7-argument overload (added `string &result_headers`).
+- Removed `#property version` from EA (silences MQL5-Market `xxx.yyy` warning; version shown via `/api/health`).
+- Stale on-screen version fixed: container now rebuilt on deploy; compose tag switched to `latest`.
+
+## [0.1.1]
 ### Added
-- Core `AegisMT4.mq4` scaffolding (10ms command polling, throttled state push).
-- Expanded `bridge/server.js` with WebSocket, UUID command queue, and MT4 state caching.
-- Explicit documentation for Debian 13 headless + KasmVNC MT4 networking.
+- Core `AegisMT4.mq4` scaffolding + expanded bridge (WS, command queue, state cache).
+### Fixed
+- IPv6 `localhost` resolution in `scripts/test.sh`.
+
+## [0.1.0]
+### Added
+- Initial Dockerized bridge + web shell, Aegis logo, docs.
