@@ -1,9 +1,15 @@
 # Changelog
 
-## [0.4.1] - 2026-11-26
+## [0.5.0] - 2026-11-26
+### Added
+- **Trend Projection**: High and Low trend curves now extend 5 candles into the future with dashed yellow lines.
+- **Arrow Markers**: Added 'TP?' and 'Entry?' arrow markers at the end of projections to visually indicate Take Profit and Buy-Limit entry zones.
+- **Slope Calculation**: Projection direction based on the slope of the last 3 data points, showing trend continuation.
+- **New Endpoint**: `/api/trend-data` now returns `projectedHighs` and `projectedLows` arrays.
+
+## [0.4.1]
 ### Fixed
-- **Empty chart bug**: Fixed spline interpolation to preserve original timestamps instead of generating invalid time values.
-- Trend lines now interpolate **linearly in time** and **smoothly in value**, ensuring alignment with candle time axis.
+- Spline interpolation timestamp alignment.
 
 ## [0.4.0]
 ### Added

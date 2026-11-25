@@ -39,7 +39,6 @@ app.post('/api/commands', (req, res) => {
     res.json({ status: 'queued', command });
 });
 
-// Mock candle data
 app.get('/api/candles', (req, res) => {
     const { symbol = '.ND-', tf = 'H1' } = req.query;
     const basePrice = symbol === 'XAUUSD' ? 2640 : 15280;
@@ -55,13 +54,12 @@ app.get('/api/candles', (req, res) => {
     res.json({ symbol, tf, candles });
 });
 
-// NEW: Trend data endpoint (last 10 candles' highs and lows)
+// Trend data with projection
 app.get('/api/trend-data', (req, res) => {
-    const { symbol = '.ND-', tf = 'H1', lookback = 10 } = req.query;
+    const { symbol = '.ND-', tf = 'H1', lookback = 10, projection = 5 } = req.query;
     const basePrice = symbol === 'XAUUSD' ? 2640 : 15280;
     const baseTime = Math.floor(Date.now() / 1000) - (500 * 3600);
     
-    // Generate mock candles for the last 'lookback' period
     const recentCandles = [];
     let t = baseTime + (500 - parseInt(lookback)) * 3600;
     for (let i = 0; i < parseInt(lookback); i++) {
@@ -72,13 +70,43 @@ app.get('/api/trend-data', (req, res) => {
         recentCandles.push({ time: t + (i * 3600), high, low });
     }
     
+    const highs = recentCandles.map(c => ({ time: c.time, value: c.high }));
+    const lows = recentCandles.map(c => ({ time: c.time, value: c.low }));
+    
+    // Calculate trend direction (slope) from last 3 points
+    const calcSlope = (points) => {
+        if (points.length < 3) return 0;
+        const last3 = points.slice(-3);
+        const timeDiff = last3[2].time - last3[0].time;
+        const valueDiff = last3[2].value - last3[0].value;
+        return valueDiff / timeDiff;
+    };
+    
+    const highSlope = calcSlope(highs);
+    const lowSlope = calcSlope(lows);
+    
+    // Project future points
+    const lastHigh = highs[highs.length - 1];
+    const lastLow = lows[lows.length - 1];
+    const interval = 3600; // 1 hour in seconds
+    
+    const projectedHighs = [];
+    const projectedLows = [];
+    
+    for (let i = 1; i <= parseInt(projection); i++) {
+        const futureTime = lastHigh.time + (i * interval);
+        projectedHighs.push({ time: futureTime, value: lastHigh.value + (highSlope * interval * i) });
+        projectedLows.push({ time: futureTime, value: lastLow.value + (lowSlope * interval * i) });
+    }
+    
     res.json({
-        highs: recentCandles.map(c => ({ time: c.time, value: c.high })),
-        lows: recentCandles.map(c => ({ time: c.time, value: c.low }))
+        highs,
+        lows,
+        projectedHighs,
+        projectedLows
     });
 });
 
-// Mock positions
 app.get('/api/positions', (req, res) => {
     res.json([
         { ticket: 1001, symbol: '.ND-', type: 'BUY', lots: 0.10, openPrice: 15280, sl: 15200, tp: 15440, current: 15320, profit: 40.00 },
@@ -86,7 +114,6 @@ app.get('/api/positions', (req, res) => {
     ]);
 });
 
-// Mock pending orders
 app.get('/api/orders', (req, res) => {
     res.json([
         { ticket: 2001, symbol: '.ND-', type: 'BUY LIMIT', lots: 0.01, price: 15180, sl: 15100, tp: 15340 },
@@ -94,7 +121,6 @@ app.get('/api/orders', (req, res) => {
     ]);
 });
 
-// Mock patterns
 app.get('/api/patterns', (req, res) => {
     res.json([
         { name: 'Bullish Engulfing', time: Math.floor(Date.now() / 1000) - 7200, location: 15280, type: 'bullish' },

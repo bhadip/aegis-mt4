@@ -1,7 +1,7 @@
 
 let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
-let highTrendSeries = null, lowTrendSeries = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7' };
+let highTrendSeries = null, lowTrendSeries = null, highProjectionSeries = null, lowProjectionSeries = null;
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7', projection: '#fbbf24' };
 let chartMode = 'overview';
 
 function setStatus(msg, isErr) {
@@ -9,40 +9,28 @@ function setStatus(msg, isErr) {
     if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
 }
 
-// Fixed Catmull-Rom Spline: preserves original timestamps, only interpolates values
 function getSplinePoints(points, segments = 5) {
     if (points.length < 2) return points;
     const result = [];
-    
     for (let i = 0; i < points.length - 1; i++) {
         const p0 = points[Math.max(0, i - 1)];
         const p1 = points[i];
         const p2 = points[i + 1];
         const p3 = points[Math.min(points.length - 1, i + 2)];
-        
-        // Add the original point
         if (i === 0) result.push({ time: p1.time, value: p1.value });
-        
-        // Interpolate between p1 and p2
         for (let t = 1; t <= segments; t++) {
             const frac = t / segments;
             const frac2 = frac * frac;
             const frac3 = frac2 * frac;
-            
             const q0 = -frac3 + 2 * frac2 - frac;
             const q1 = 3 * frac3 - 5 * frac2 + 2;
             const q2 = -3 * frac3 + 4 * frac2 + frac;
             const q3 = frac3 - frac2;
-            
             const value = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
-            
-            // Interpolate time linearly (not with spline) to preserve axis alignment
             const time = p1.time + (p2.time - p1.time) * frac;
-            
             result.push({ time: Math.round(time), value: value });
         }
     }
-    
     return result;
 }
 
@@ -66,6 +54,8 @@ async function init() {
         });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
+        highProjectionSeries = chart.addLineSeries({ color: colors.projection, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, crosshairMarkerVisible: false, title: 'High Projection' });
+        lowProjectionSeries = chart.addLineSeries({ color: colors.projection, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, crosshairMarkerVisible: false, title: 'Low Projection' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
     wireUI();
@@ -133,7 +123,7 @@ async function loadCandles() {
 
 async function loadTrendCurves() {
     try {
-        const res = await fetch('/api/trend-data?lookback=10');
+        const res = await fetch('/api/trend-data?lookback=10&projection=5');
         const data = await res.json();
         
         const smoothHighs = getSplinePoints(data.highs, 5);
@@ -141,6 +131,34 @@ async function loadTrendCurves() {
         
         highTrendSeries.setData(smoothHighs);
         lowTrendSeries.setData(smoothLows);
+        
+        // Add projection markers at the end
+        const lastHigh = smoothHighs[smoothHighs.length - 1];
+        const lastLow = smoothLows[smoothLows.length - 1];
+        const projectedHighEnd = data.projectedHighs[data.projectedHighs.length - 1];
+        const projectedLowEnd = data.projectedLows[data.projectedLows.length - 1];
+        
+        // Set projection series with arrow-like markers
+        const highProjData = [
+            { time: lastHigh.time, value: lastHigh.value },
+            ...data.projectedHighs.map(p => ({ time: p.time, value: p.value }))
+        ];
+        const lowProjData = [
+            { time: lastLow.time, value: lastLow.value },
+            ...data.projectedLows.map(p => ({ time: p.time, value: p.value }))
+        ];
+        
+        highProjectionSeries.setData(highProjData);
+        lowProjectionSeries.setData(lowProjData);
+        
+        // Add markers at the end of projections
+        highProjectionSeries.setMarkers([
+            { time: projectedHighEnd.time, position: 'aboveBar', color: colors.projection, shape: 'arrowUp', text: 'TP?' }
+        ]);
+        lowProjectionSeries.setMarkers([
+            { time: projectedLowEnd.time, position: 'belowBar', color: colors.projection, shape: 'arrowUp', text: 'Entry?' }
+        ]);
+        
     } catch (e) { console.error('Trend curve load failed', e); }
 }
 
