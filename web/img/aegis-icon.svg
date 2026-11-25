@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Aegis">
+  <defs>
+    <radialGradient id="gem" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#6ee7b7"/><stop offset="55%" stop-color="#10b981"/><stop offset="100%" stop-color="#047857"/>
+    </radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g fill="none" stroke-linejoin="round">
+    <path d="M256 56 L408 104 V244 C408 344 340 420 256 456 C172 420 104 344 104 244 V104 Z" fill="#374151"/>
+    <path d="M256 84 L384 124 V240 C384 326 326 392 256 424 C186 392 128 326 128 240 V124 Z" fill="#4b5563"/>
+    <path d="M256 84 L384 124 L300 150 L256 110 Z" fill="#9ca3af"/><path d="M256 84 L128 124 L212 150 L256 110 Z" fill="#6b7280"/>
+    <path d="M384 124 V244 L330 200 L356 150 Z" fill="#9ca3af"/><path d="M128 124 V244 L182 200 L156 150 Z" fill="#6b7280"/>
+    <path d="M330 300 L384 244 V300 C384 344 356 380 320 404 L300 350 Z" fill="#9ca3af"/><path d="M182 300 L128 244 V300 C128 344 156 380 192 404 L212 350 Z" fill="#6b7280"/>
+    <path d="M256 424 C200 400 168 360 168 320 L212 350 L256 360 L300 350 L344 320 C344 360 312 400 256 424 Z" fill="#4b5563"/>
+  </g>
+  <g filter="url(#glow)">
+    <polygon points="256,176 300,210 288,262 224,262 212,210" fill="url(#gem)"/>
+    <polygon points="256,176 288,262 224,262" fill="#34d399" opacity="0.55"/>
+    <polygon points="256,176 300,210 288,262" fill="#059669" opacity="0.5"/>
+    <polygon points="256,176 212,210 224,262" fill="#047857" opacity="0.5"/>
+    <polygon points="212,210 224,262 256,262 256,210" fill="#6ee7b7" opacity="0.4"/>
+    <polygon points="300,210 288,262 256,262 256,210" fill="#10b981" opacity="0.4"/>
+    <circle cx="244" cy="206" r="10" fill="#d1fae5" opacity="0.85"/>
+  </g>
+</svg>

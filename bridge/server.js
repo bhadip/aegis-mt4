@@ -1,0 +1,10 @@
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const VERSION = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
+const PORT = process.env.PORT || 8765;
+const app = express();
+app.use(express.json());
+app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
+app.use(express.static(path.join(__dirname, '..', 'web')));
+app.listen(PORT, () => console.log('Aegis MT4 v' + VERSION + ' on :' + PORT));

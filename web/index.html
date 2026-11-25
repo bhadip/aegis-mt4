@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Aegis MT4</title>
+<link rel="icon" href="img/aegis-icon.svg">
+<style>body{background:#0a0e1a;color:#e5e7eb;font-family:Inter,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0}img{width:120px}h1{font-weight:800}span{color:#10b981;font-family:monospace}</style>
+</head><body>
+<img src="img/aegis-icon.svg" alt="Aegis">
+<h1>Aegis MT4 <span id="v"></span></h1>
+<p>Interactive candle chart &amp; trading bridge for MetaTrader 4</p>
+<script>fetch('/api/health').then(r=>r.json()).then(d=>document.getElementById('v').textContent='v'+d.version);</script>
+</body></html>

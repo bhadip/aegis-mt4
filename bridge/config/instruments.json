@@ -1,0 +1,16 @@
+{
+  ".ND-": {
+    "name": "Nasdaq 100",
+    "pip": 0.01,
+    "digits": 2,
+    "spread": 2.5,
+    "defaultLot": 0.01
+  },
+  "XAUUSD": {
+    "name": "Gold",
+    "pip": 0.01,
+    "digits": 2,
+    "spread": 3.0,
+    "defaultLot": 0.01
+  }
+}

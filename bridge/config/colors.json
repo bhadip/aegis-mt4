@@ -1,0 +1,12 @@
+{
+  "bullishCandle": "#10b981",
+  "bearishCandle": "#ef4444",
+  "buyLimitLine": "#06b6d4",
+  "takeProfitLine": "#eab308",
+  "stopLossLine": "#f97316",
+  "supportLevel": "#8b5cf6",
+  "resistanceLevel": "#ec4899",
+  "trendLine": "#84cc16",
+  "currentPrice": "#3b82f6",
+  "patternMarker": "#f59e0b"
+}
