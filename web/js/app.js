@@ -9,27 +9,40 @@ function setStatus(msg, isErr) {
     if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
 }
 
-// Catmull-Rom Spline Interpolation for smooth curves
-function getSplinePoints(points, tension = 0.5, segments = 10) {
+// Fixed Catmull-Rom Spline: preserves original timestamps, only interpolates values
+function getSplinePoints(points, segments = 5) {
     if (points.length < 2) return points;
     const result = [];
+    
     for (let i = 0; i < points.length - 1; i++) {
         const p0 = points[Math.max(0, i - 1)];
         const p1 = points[i];
         const p2 = points[i + 1];
         const p3 = points[Math.min(points.length - 1, i + 2)];
-        for (let t = 0; t <= 1; t += 1 / segments) {
-            const t2 = t * t;
-            const t3 = t2 * t;
-            const q0 = -t3 + 2 * t2 - t;
-            const q1 = 3 * t3 - 5 * t2 + 2;
-            const q2 = -3 * t3 + 4 * t2 + t;
-            const q3 = t3 - t2;
-            const x = 0.5 * (q0 * p0.time + q1 * p1.time + q2 * p2.time + q3 * p3.time);
-            const y = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
-            result.push({ time: Math.round(x), value: y });
+        
+        // Add the original point
+        if (i === 0) result.push({ time: p1.time, value: p1.value });
+        
+        // Interpolate between p1 and p2
+        for (let t = 1; t <= segments; t++) {
+            const frac = t / segments;
+            const frac2 = frac * frac;
+            const frac3 = frac2 * frac;
+            
+            const q0 = -frac3 + 2 * frac2 - frac;
+            const q1 = 3 * frac3 - 5 * frac2 + 2;
+            const q2 = -3 * frac3 + 4 * frac2 + frac;
+            const q3 = frac3 - frac2;
+            
+            const value = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
+            
+            // Interpolate time linearly (not with spline) to preserve axis alignment
+            const time = p1.time + (p2.time - p1.time) * frac;
+            
+            result.push({ time: Math.round(time), value: value });
         }
     }
+    
     return result;
 }
 
@@ -51,9 +64,7 @@ async function init() {
             upColor: '#10b981', downColor: '#ef4444', borderVisible: false,
             wickUpColor: '#10b981', wickDownColor: '#ef4444'
         });
-        // High Trend Series (Red Curve)
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
-        // Low Trend Series (Purple Curve)
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
 
@@ -125,9 +136,8 @@ async function loadTrendCurves() {
         const res = await fetch('/api/trend-data?lookback=10');
         const data = await res.json();
         
-        // Apply spline interpolation to create smooth curves
-        const smoothHighs = getSplinePoints(data.highs, 0.5, 5);
-        const smoothLows = getSplinePoints(data.lows, 0.5, 5);
+        const smoothHighs = getSplinePoints(data.highs, 5);
+        const smoothLows = getSplinePoints(data.lows, 5);
         
         highTrendSeries.setData(smoothHighs);
         lowTrendSeries.setData(smoothLows);

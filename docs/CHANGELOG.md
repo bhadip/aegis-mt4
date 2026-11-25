@@ -1,12 +1,13 @@
 # Changelog
 
-## [0.4.0] - 2026-11-26
+## [0.4.1] - 2026-11-26
+### Fixed
+- **Empty chart bug**: Fixed spline interpolation to preserve original timestamps instead of generating invalid time values.
+- Trend lines now interpolate **linearly in time** and **smoothly in value**, ensuring alignment with candle time axis.
+
+## [0.4.0]
 ### Added
-- **Dynamic High/Low Trend Curves**: Replaced mock trend line with two separate curves.
-- **High Trend (Red)**: Connects the `high` prices of the last 10 candles with a smooth spline curve (for TP projection).
-- **Low Trend (Purple)**: Connects the `low` prices of the last 10 candles with a smooth spline curve (for Buy-Limit entry projection).
-- **Spline Interpolation**: Implemented Catmull-Rom spline algorithm in `app.js` to generate smooth curves from discrete candle data.
-- **New Endpoint**: `/api/trend-data` serves the recent highs/lows for curve calculation.
+- Dynamic High/Low Trend Curves with Catmull-Rom spline interpolation.
 
 ## [0.3.0]
 ### Added
