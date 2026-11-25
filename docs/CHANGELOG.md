@@ -1,12 +1,14 @@
 # Changelog
 
-## [0.6.0] - 2026-11-26
+## [0.6.1] - 2026-11-26
+### Fixed
+- Removed the auto slope-projection: the trend line/curve now passes through ONLY the points the user clicked (smoothed). No line is generated on its own.
+- Enabled clicking points BEYOND the last candle (future/empty region) by deriving time from the x-coordinate (`coordinateToTime`) instead of `param.time`, and keeping a right-offset after `fitContent`.
+- 2 clicked points -> straight line; 3+ -> smooth Catmull-Rom curve, ending exactly at the last clicked point.
+
+## [0.6.0]
 ### Added
-- **Manual Drawing Tool**: Replaced algorithmic trend lines with user-controlled drawing.
-- **Draw High/Low Trend Buttons**: Click to activate mode, then click on the chart to place points at candle Highs or Lows.
-- **Smart Smoothing**: Uses Catmull-Rom spline to draw a smooth curve through 3+ clicked points, or a straight line for 2 points.
-- **Auto Projection**: Calculates the slope of the final segment of the drawn curve and projects it 5 candles into the future.
-- **Clear Controls**: Dedicated buttons to clear High or Low drawings independently.
+- Manual drawing tool (Draw High/Low, Stop, Clear) with spline smoothing.
 
 ## [0.5.0]
 ### Added
