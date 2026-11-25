@@ -19,10 +19,7 @@ app.post('/api/state', (req, res) => {
     const { accountId } = req.query;
     if (!accountId) return res.status(400).json({ error: 'accountId required' });
     stateCache.set(accountId, { ...req.body, timestamp: Date.now() });
-    wss.clients.forEach(c => {
-        if (c.readyState === WebSocket.OPEN)
-            c.send(JSON.stringify({ type: 'STATE_UPDATE', accountId, data: req.body }));
-    });
+    wss.clients.forEach(c => { if (c.readyState === WebSocket.OPEN) c.send(JSON.stringify({ type: 'STATE_UPDATE', accountId, data: req.body })); });
     res.json({ status: 'received' });
 });
 
@@ -30,8 +27,7 @@ app.get('/api/commands', (req, res) => {
     const { accountId, lastId } = req.query;
     if (!accountId) return res.status(400).json({ error: 'accountId required' });
     const queue = commandQueues.get(accountId) || [];
-    const newCommands = queue.filter(cmd => cmd.id > (lastId || '0'));
-    res.json(newCommands);
+    res.json(queue.filter(cmd => cmd.id > (lastId || '0')));
 });
 
 app.post('/api/commands', (req, res) => {
@@ -43,6 +39,22 @@ app.post('/api/commands', (req, res) => {
     res.json({ status: 'queued', command });
 });
 
+// Mock candle data for immediate frontend rendering (v0.2.0)
+app.get('/api/candles', (req, res) => {
+    const { symbol = '.ND-', tf = 'H1' } = req.query;
+    const basePrice = symbol === 'XAUUSD' ? 2640 : 15280;
+    const candles = [];
+    let time = Math.floor(Date.now() / 1000) - (500 * 3600);
+    for (let i = 0; i < 500; i++) {
+        const open = basePrice + (Math.random() - 0.5) * 50;
+        const close = open + (Math.random() - 0.5) * 40;
+        const high = Math.max(open, close) + Math.random() * 20;
+        const low = Math.min(open, close) - Math.random() * 20;
+        candles.push({ time: time + (i * 3600), open, high, low, close });
+    }
+    res.json({ symbol, tf, candles });
+});
+
 app.use(express.static(path.join(__dirname, '..', 'web')));
 
 const server = http.createServer(app);
@@ -52,7 +64,4 @@ wss.on('connection', (ws) => {
     ws.on('close', () => console.log('WS client disconnected'));
 });
 
-server.listen(PORT, () => {
-    console.log(`Aegis MT4 Bridge v${VERSION} listening on :${PORT}`);
-    console.log(`Network: http://192.168.50.2:${PORT}`);
-});
+server.listen(PORT, () => console.log(`Aegis MT4 Bridge v${VERSION} on :${PORT}`));

@@ -1,9 +1,18 @@
 # Changelog
 
-## [0.1.3] - 2026-11-26
+## [0.2.0] - 2026-11-26
+### Added
+- **TradingView Lightweight Charts**: Interactive candle chart with crosshair, grid, and real-time rendering.
+- **Focus/Overview Toggle**: UI scaffolding to switch between single-order focus and portfolio overview modes.
+- **Configurable Colors**: Live color pickers for Buy-Limit, Take Profit, and Support lines.
+- **Safe Lot Size Handling**: Input field defaults to `0.01` and auto-resets after order placement (no slider).
+- **MQL4 JSON Parser**: Basic string-based parser in `AegisMT4.mq4` to read `OPEN` commands from the bridge queue and execute `OrderSend`.
+- **Mock Candle Endpoint**: Bridge serves realistic `.ND-` and `XAUUSD` historical data for immediate UI validation.
+
+## [0.1.3]
 ### Fixed
-- Flaky `test.sh`: added a health-endpoint retry loop and switched deploy to `up -d --wait` so tests run only after the server is listening (was a cold-start race).
-- Container healthcheck now uses `127.0.0.1` and a shorter `--start-period`/`--interval` for faster, reliable readiness.
+- Flaky `test.sh`: added health-endpoint retry loop and `deploy --wait`.
+- Container healthcheck uses `127.0.0.1` with shorter intervals.
 
 ## [0.1.2]
 ### Fixed
