@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1] - 2026-11-26
+### Fixed
+- EA now logs WebRequest failures (throttled 30s) so silent connection errors become visible.
+- EA command-poll reduced 10ms->500ms to avoid MT4 WebRequest throttling.
+- Bridge logs every /api/state and /api/candles/push POST to confirm EA arrival.
+
+# Changelog
+
 ## [0.12.0] - 2026-11-26
 ### Added
 - Removed mock candle fallback: chart shows empty state + banner when EA not connected.
