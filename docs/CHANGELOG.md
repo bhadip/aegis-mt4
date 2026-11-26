@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.2] - 2026-11-26
+### Fixed
+- Replaced non-existent MQL4 `AccountMarginLevel()` with computed Equity/Margin*100 (sentinel 100000 when margin=0).
+- Silenced uint->int conversion warning on the error-throttle timestamp.
+- Cast InpPollMs to uint for EventSetMillisecondTimer.
+
+# Changelog
+
 ## [0.12.1] - 2026-11-26
 ### Fixed
 - EA now logs WebRequest failures (throttled 30s) so silent connection errors become visible.

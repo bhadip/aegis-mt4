@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.12.1    |
+//|                                  Aegis Trading System v0.12.2    |
 //+------------------------------------------------------------------+
 #property strict
 input string InpBridgeHost   = "192.168.50.2";
@@ -14,15 +14,15 @@ string BridgeBaseURL, BridgeStateURL, BridgeCommandsURL, BridgeCandlePushURL;
 string LastCommandId = "0";
 int    StatePushCounter = 0;
 int    CandlePushCounter = 0;
-int    LastErrPrint = 0;
+uint   LastErrPrint = 0;
 
 int OnInit() {
     BridgeBaseURL      = "http://" + InpBridgeHost + ":" + IntegerToString(InpBridgePort);
     BridgeStateURL     = BridgeBaseURL + "/api/state?accountId=" + InpAccountId;
     BridgeCommandsURL  = BridgeBaseURL + "/api/commands?accountId=" + InpAccountId + "&lastId=" + LastCommandId;
     BridgeCandlePushURL= BridgeBaseURL + "/api/candles/push?accountId=" + InpAccountId;
-    EventSetMillisecondTimer(InpPollMs);
-    Print("[AegisMT4 v0.12.1] Init. Target=", BridgeBaseURL, " Account=", InpAccountId);
+    EventSetMillisecondTimer((uint)InpPollMs);
+    Print("[AegisMT4 v0.12.2] Init. Target=", BridgeBaseURL, " Account=", InpAccountId);
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int reason) { EventKillTimer(); }
@@ -99,11 +99,13 @@ void PushCandles(string symbol, string tf, int count) {
 }
 
 void PushStateSnapshot() {
+    // MQL4 has no AccountMarginLevel(); compute Equity/Margin*100 (sentinel when no margin used)
+    double ml = AccountMargin() > 0 ? AccountEquity() / AccountMargin() * 100.0 : 100000.0;
     string payload = "{\"accountId\":\"" + InpAccountId + "\",";
     payload += "\"balance\":"   + DoubleToString(AccountBalance(), 2) + ",";
     payload += "\"equity\":"    + DoubleToString(AccountEquity(), 2)  + ",";
     payload += "\"margin\":"    + DoubleToString(AccountMargin(), 2)  + ",";
-    payload += "\"marginLevel\":"+ DoubleToString(AccountMarginLevel(), 2) + ",";
+    payload += "\"marginLevel\":"+ DoubleToString(ml, 2) + ",";
     payload += "\"openOrders\":" + IntegerToString(OrdersTotal()) + "}";
     char post_data[]; StringToCharArray(payload, post_data, 0, WHOLE_ARRAY, CP_UTF8);
     ArrayResize(post_data, ArraySize(post_data) - 1);
