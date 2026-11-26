@@ -1,14 +1,20 @@
 # Changelog
 
-## [0.8.0] - 2026-11-26
-### Fixed
-- Candle shift on click: spline now samples ONLY at integer bar indices (on-grid), removing off-grid times that forced extra bars.
-- Future-area clicks now land on the same bar grid (no shift).
-- Integrated user-provided logo.png + favicon.ico (ImageMagick trim+center, graceful fallback).
-- Distinct default colors: removed duplicates (High-Trend==Resistance, Low-Trend~Support).
+## [0.9.0] - 2026-11-26
 ### Added
-- Pattern catalog (16 types) with hover tooltips explaining each pattern.
-- News Scan requirements noted: both modes, 2 concurrent scans (ND100 + XAUUSD).
+- Draggable Buy-Limit & Take-Profit lines on the chart with live sidebar sync + 'Reset Lines' button.
+- Robust JS tooltip system for pattern explanations (no clipping).
+- Integrated user logo.png + favicon.ico with idempotent ImageMagick trim+center (tries convert then magick).
+### Fixed
+- Pattern tooltip text was cut off by panel scroll (replaced CSS ::after with position:fixed JS tooltip).
+- Button label corrected to 'Place Order & Monitor'.
+### Notes
+- Roadmap: mode-switch + News-Scan + real MT4 data moved to v0.10.0.
+
+## [0.8.0]
+### Fixed
+- On-grid spline (no shift); distinct colors. ### Added
+- Pattern catalog + tooltips (initial).
 
 ## [0.7.1]
 ### Fixed

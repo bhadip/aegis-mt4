@@ -40,3 +40,16 @@ Single-candle: Doji, Hammer, Inverted Hammer, Shooting Star, Hanging Man, Marubo
 Double-candle: Bullish/Bearish Engulfing, Piercing Line, Dark Cloud Cover, Tweezer Bottom/Top.
 Triple-candle: Morning Star, Evening Star, Three White Soldiers, Three Black Crows.
 Each detected pattern shows a hover tooltip with its meaning.
+
+
+## Buy-Limit / Take-Profit Line Interaction (v0.9.0)
+- Both lines are draggable directly on the chart; sidebar inputs update live.
+- 'Reset Lines' restores the suggested values.
+
+## Telegram Alert Actions (planned v0.10.0)
+- Suggestion messages carry inline buttons: 'Execute' and 'Leave It'.
+- 'Execute' always follows with a confirmation (done/failed).
+- 'Leave It' prevents accidental execution of a stale suggestion.
+
+## Roadmap Correction
+- Mode-switch (Semi vs Fully Autonomous) + News-Scan (both modes, 2 concurrent ND100/XAUUSD scans) + real MT4 multi-TF data = v0.10.0.

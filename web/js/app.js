@@ -8,6 +8,9 @@ let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
 
+let suggestedBL = 15280, suggestedTP = 15440;
+let dragTarget = null; // 'bl' | 'tp' | null
+
 const PATTERN_INFO = {
     'Doji': 'Open and close nearly equal - market indecision.',
     'Hammer': 'Small body with long lower wick after a downtrend - bullish reversal signal.',
@@ -30,7 +33,6 @@ const PATTERN_INFO = {
 function setStatus(msg, isErr) { const s = document.getElementById('account-status'); if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; } }
 function setDrawStatus(msg) { document.getElementById('draw-status').textContent = 'Mode: ' + msg; }
 
-// On-grid Catmull-Rom: samples ONLY at integer bar indices -> no off-grid times -> no candle shift.
 function getSplinePoints(points) {
     if (points.length < 2) return points.slice();
     const base = candleData.length ? candleData[0].time : points[0].time;
@@ -60,6 +62,36 @@ function snapPrice(c, clickPrice, mode) {
     return Math.abs(clickPrice - primary) < Math.abs(clickPrice - secondary) ? primary : secondary;
 }
 
+// ---- JS tooltip (never clipped) ----
+function initTooltip() {
+    const tip = document.getElementById('tooltip');
+    const show = (text, x, y) => { tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); const px = Math.min(x + 12, window.innerWidth - r.width - 8); const py = Math.max(8, Math.min(y - r.height - 10, window.innerHeight - r.height - 8)); tip.style.left = px + 'px'; tip.style.top = py + 'px'; };
+    const hide = () => { tip.hidden = true; };
+    document.addEventListener('mouseover', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); });
+    document.addEventListener('mousemove', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); else hide(); });
+    document.addEventListener('mouseout', e => { if (e.target.closest('.pattern-item')) hide(); });
+}
+
+// ---- Draggable Buy-Limit / Take-Profit lines ----
+function chartY(e) { const rect = document.getElementById('chart').getBoundingClientRect(); return e.clientY - rect.top; }
+function nearLine(e, line) { if (!line) return false; const coord = candleSeries.priceToCoordinate(line.price); if (coord === null) return false; return Math.abs(chartY(e) - coord) <= 6; }
+function initDrag() {
+    const el = document.getElementById('chart');
+    el.addEventListener('mousedown', e => {
+        if (isDrawing) return;
+        if (nearLine(e, blLine)) { dragTarget = 'bl'; e.preventDefault(); }
+        else if (nearLine(e, tpLine)) { dragTarget = 'tp'; e.preventDefault(); }
+    });
+    window.addEventListener('mousemove', e => {
+        if (!dragTarget) return;
+        const price = candleSeries.coordinateToPrice(chartY(e));
+        if (price === null) return;
+        if (dragTarget === 'bl') { blLine.applyOptions({ price }); document.getElementById('buy-limit').value = price.toFixed(2); }
+        else { tpLine.applyOptions({ price }); document.getElementById('take-profit').value = price.toFixed(2); }
+    });
+    window.addEventListener('mouseup', () => { dragTarget = null; });
+}
+
 async function init() {
     try { const h = await (await fetch('/api/health')).json(); document.getElementById('version').textContent = 'v' + h.version; setStatus('Connected to Bridge (v' + h.version + ')'); }
     catch (e) { setStatus('Bridge unreachable: ' + e.message, true); }
@@ -69,7 +101,7 @@ async function init() {
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
-    wireUI(); setupDrawing(); setupSidebar();
+    wireUI(); setupDrawing(); setupSidebar(); initTooltip(); initDrag();
     await loadCandles(); await loadPositions(); await loadOrders(); await loadPatterns();
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
@@ -121,6 +153,12 @@ function wireUI() {
     if (bl) bl.addEventListener('input', e => { if (blLine) blLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (tp) tp.addEventListener('input', e => { if (tpLine) tpLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
+    document.getElementById('reset-lines').addEventListener('click', () => {
+        if (blLine) blLine.applyOptions({ price: suggestedBL });
+        if (tpLine) tpLine.applyOptions({ price: suggestedTP });
+        document.getElementById('buy-limit').value = suggestedBL.toFixed(2);
+        document.getElementById('take-profit').value = suggestedTP.toFixed(2);
+    });
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; if (supportLine) supportLine.applyOptions({ color: e.target.value }); });
@@ -145,12 +183,12 @@ async function loadCandles() {
         if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
         candleSeries.setData(data.candles);
         chart.timeScale().fitContent();
-        const blPrice = parseFloat(document.getElementById('buy-limit').value) || 15280;
-        const tpPrice = parseFloat(document.getElementById('take-profit').value) || 15440;
+        suggestedBL = parseFloat(document.getElementById('buy-limit').value) || 15280;
+        suggestedTP = parseFloat(document.getElementById('take-profit').value) || 15440;
         const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
-        const supPrice = blPrice - 100;
-        blLine = candleSeries.createPriceLine({ price: blPrice, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
-        tpLine = candleSeries.createPriceLine({ price: tpPrice, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
+        const supPrice = suggestedBL - 100;
+        blLine = candleSeries.createPriceLine({ price: suggestedBL, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
+        tpLine = candleSeries.createPriceLine({ price: suggestedTP, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }

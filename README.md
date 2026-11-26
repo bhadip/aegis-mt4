@@ -3,7 +3,7 @@
 ![Aegis](web/img/aegis-icon.svg)
 
 Dockerized web app + interactive candle chart for **MetaTrader 4**.
-**Version:** 0.8.0
+**Version:** 0.9.0
 
 See `docs/REQUIREMENTS.md`, `docs/DESIGN.md`, `docs/DEPLOYMENT.md`.
 

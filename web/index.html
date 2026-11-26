@@ -11,13 +11,14 @@
 <body>
     <header>
         <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
-        <img src="img/logo.png" alt="Aegis" class="logo">
+        <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
         <div>
             <h1>Aegis MT4 <span id="version">v...</span></h1>
             <p id="account-status">Connecting...</p>
         </div>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+    <div id="tooltip" class="tooltip" hidden></div>
     <main>
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
@@ -32,16 +33,17 @@
                 <h3>Trade Setup</h3>
                 <label>Symbol</label>
                 <select id="symbol-select"><option value=".ND-">.ND-</option><option value="XAUUSD">XAUUSD</option></select>
-                <label>Buy-Limit Price</label>
+                <label>Buy-Limit Price <span class="hint-inline">(drag line on chart)</span></label>
                 <input type="number" id="buy-limit" step="0.01" value="15280.00">
-                <label>Take Profit</label>
+                <label>Take Profit <span class="hint-inline">(drag line on chart)</span></label>
                 <input type="number" id="take-profit" step="0.01" value="15440.00">
                 <label>Resistance Price</label>
                 <input type="number" id="resistance" step="0.01" value="15480.00">
                 <label>Lot Size <span class="badge">Default: 0.01</span></label>
                 <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
                 <p class="hint">Resets to 0.01 after order placement.</p>
-                <button id="place-order" class="btn-primary">Activate Monitoring & Place Order</button>
+                <button id="reset-lines" class="btn-secondary">Reset Lines</button>
+                <button id="place-order" class="btn-primary">Place Order &amp; Monitor</button>
             </div>
             <div class="panel">
                 <h3>Drawing Tools</h3>

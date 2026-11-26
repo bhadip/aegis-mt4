@@ -1,6 +1,6 @@
 {
   "name": "aegis-mt4",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Aegis MT4 bridge",
   "main": "bridge/server.js",
   "scripts": {
