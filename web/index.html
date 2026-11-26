@@ -19,9 +19,23 @@
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
     <div id="tooltip" class="tooltip" hidden></div>
+    <div id="suggestion-banner" class="suggestion-banner" hidden>
+        <div class="suggestion-text" id="suggestion-text"></div>
+        <div class="suggestion-actions">
+            <button id="sugg-execute" class="btn-exec">✅ Execute</button>
+            <button id="sugg-leave" class="btn-leave">✋ Leave It</button>
+        </div>
+    </div>
     <main>
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
+            <div class="panel">
+                <h3>Trading Mode</h3>
+                <div class="toggle-group">
+                    <button id="mode-semi" class="active">Semi-Autonomous</button>
+                    <button id="mode-auto">Fully-Autonomous</button>
+                </div>
+            </div>
             <div class="panel">
                 <h3>Chart Mode</h3>
                 <div class="toggle-group">
@@ -29,7 +43,7 @@
                     <button id="mode-focus">Focus (Single)</button>
                 </div>
             </div>
-            <div class="panel">
+            <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
                 <label>Symbol</label>
                 <select id="symbol-select"><option value=".ND-">.ND-</option><option value="XAUUSD">XAUUSD</option></select>
@@ -45,7 +59,19 @@
                 <button id="reset-lines" class="btn-secondary">↺ Reset to Suggested</button>
                 <button id="place-order" class="btn-primary">Place Order &amp; Monitor</button>
             </div>
-            <div class="panel">
+            <div class="panel" id="auto-panels" hidden>
+                <h3>Auto-Strategy</h3>
+                <label>Strategy Name</label>
+                <input type="text" id="strat-name" value="default">
+                <label>Risk % per trade</label>
+                <input type="number" id="strat-risk" step="0.1" min="0.1" max="10" value="1">
+                <label>Max Lots</label>
+                <input type="number" id="strat-lots" step="0.01" min="0.01" max="1" value="0.10">
+                <label>Daily Loss Limit %</label>
+                <input type="number" id="strat-loss" step="0.1" min="0.5" max="20" value="2">
+                <button id="engine-toggle" class="btn-primary">▶ Start Engine</button>
+            </div>
+            <div class="panel" id="semi-drawing">
                 <h3>Drawing Tools</h3>
                 <p class="hint" style="margin-top:0; margin-bottom:0.5rem;">Click a mode, then click on the chart to add points. Click 'Stop' when done.</p>
                 <div class="drawing-buttons">
@@ -56,6 +82,27 @@
                     <button id="btn-clear-low" class="btn-clear">Clear Low</button>
                 </div>
                 <p id="draw-status" class="hint">Mode: Inactive</p>
+            </div>
+            <div class="panel" id="semi-patterns">
+                <h3>Pattern Analysis &middot; 16 types</h3>
+                <div id="patterns-list" class="data-list"></div>
+            </div>
+            <div class="panel">
+                <h3>News Scan</h3>
+                <div class="toggle-group">
+                    <button id="news-enable" class="active">Enabled</button>
+                    <button id="news-disable">Disabled</button>
+                </div>
+                <label>Schedule (min)</label><input type="number" id="news-schedule" min="1" max="1440" value="15">
+                <label>Keywords (comma)</label><input type="text" id="news-keywords" value="CPI,FOMC,NFP,rate,inflation">
+                <label>ND100 RSS</label><input type="text" id="news-rss-nd" value="https://www.investing.com/rss/news_285.rss">
+                <label>XAUUSD RSS</label><input type="text" id="news-rss-gold" value="https://www.investing.com/rss/news_301.rss">
+                <label class="check"><input type="checkbox" id="news-tg"> Alert via Telegram</label>
+                <div class="drawing-buttons">
+                    <button id="news-save" class="btn-draw">Save Config</button>
+                    <button id="news-scan-now" class="btn-draw">Run Scan Now</button>
+                </div>
+                <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
             </div>
             <div class="panel">
                 <h3>Colors</h3>
@@ -73,10 +120,6 @@
             <div class="panel">
                 <h3>Pending Orders</h3>
                 <div id="orders-list" class="data-list"></div>
-            </div>
-            <div class="panel">
-                <h3>Pattern Analysis &middot; 16 types</h3>
-                <div id="patterns-list" class="data-list"></div>
             </div>
         </aside>
         <section class="chart-container">

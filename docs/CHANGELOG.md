@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0] - 2026-11-26
+### Added
+- Trading mode switch: Semi-Autonomous (Advisor) vs Fully-Autonomous (Auto); Fully mode hides advisor panels and shows Auto-Strategy config (name, risk %, max lots, daily loss limit, Start/Stop engine). Endpoints /api/mode, /api/strategy (persisted).
+- News Scan (both modes): config (schedule, keywords, per-instrument RSS, impact threshold, Telegram toggle) + two independent concurrent scans (ND100 .ND- and XAUUSD) with 3s timeout + graceful offline degradation. Endpoints /api/news/config, /api/news/scan.
+- Telegram suggestion plumbing: inline Execute/Leave It buttons + long-poll callback handler (gated on TELEGRAM_BOT_TOKEN); identical suggestion surfaced natively in web UI with working Execute/Leave It + confirmation. Endpoints /api/suggestion/latest, /api/suggestion/:id/execute, /api/suggestion/:id/dismiss.
+- Real MT4 multi-TF candles: EA handles CANDLE_REQUEST (TfToPeriod map) and pushes to /api/candles/push; bridge caches per symbol|tf and /api/candles serves cache when fresh else mock; GET /api/commands now returns a single command. Chart shows 'Live MT4 candles' once EA pushes.
+- test.sh extended to 7 checks (added /api/mode, /api/news/config).
+### Notes
+- Telegram send + live RSS require TELEGRAM_BOT_TOKEN/CHAT_ID in .env and outbound network; until then suggestions show in web UI and news scan returns structured placeholders.
+- Real candles require recompiling & re-attaching the new AegisMT4.mq4.
+
+# Changelog
+
 ## [0.10.7] - 2026-11-26
 ### Fixed
 - Stopped ImageMagick processing of user-provided logo.png and favicon.ico (trim/resize was making them worse).

@@ -63,3 +63,10 @@ Each detected pattern shows a hover tooltip with its meaning.
 
 ## Roadmap Correction
 - v0.11.0: mode-switch (Semi vs Fully Autonomous) + News-Scan (both modes, 2 concurrent ND100/XAUUSD) + Telegram inline buttons (Execute/Leave It + confirm) + real MT4 multi-TF data.
+
+
+## v0.11.0 Implemented
+- Mode switch (Semi vs Fully Autonomous) + Auto-Strategy config.
+- News Scan: both modes, 2 concurrent instruments (.ND-, XAUUSD), 3s timeout, offline-safe.
+- Telegram suggestion Execute/Leave It + web-native equivalent; Execute always confirms.
+- Real MT4 multi-TF candles via CANDLE_REQUEST channel (EA must be recompiled).
