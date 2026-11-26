@@ -28,3 +28,15 @@ Dockerized web application for MetaTrader 4 with two trading modes and an intera
 
 ## Hardware (5 accounts)
 - CPU 8 cores / RAM 32 GB / 256 GB NVMe SSD / 1 Gbps.
+
+
+## News Scan (planned v0.9.0)
+- Runs in BOTH Semi-Autonomous and Fully-Autonomous modes.
+- Two independent concurrent scans: ND100 (.ND-) and XAUUSD.
+- Config: schedule, keywords, RSS feeds, impact threshold, Telegram alert toggle.
+
+## Pattern Catalog (16 types)
+Single-candle: Doji, Hammer, Inverted Hammer, Shooting Star, Hanging Man, Marubozu.
+Double-candle: Bullish/Bearish Engulfing, Piercing Line, Dark Cloud Cover, Tweezer Bottom/Top.
+Triple-candle: Morning Star, Evening Star, Three White Soldiers, Three Black Crows.
+Each detected pattern shows a hover tooltip with its meaning.

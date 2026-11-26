@@ -6,7 +6,8 @@
   "stopLossLine": "#f97316",
   "supportLevel": "#8b5cf6",
   "resistanceLevel": "#ec4899",
-  "trendLine": "#84cc16",
+  "highTrend": "#f97316",
+  "lowTrend": "#14b8a6",
   "currentPrice": "#3b82f6",
   "patternMarker": "#f59e0b"
 }

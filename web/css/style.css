@@ -6,7 +6,7 @@ header { display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; heig
 .sidebar-toggle { display: none; background: none; border: none; color: var(--text); font-size: 1.5rem; cursor: pointer; padding: 0.5rem; }
 .sidebar-close { display: none; position: absolute; top: 0.5rem; right: 0.5rem; background: none; border: none; color: var(--text-dim); font-size: 1.2rem; cursor: pointer; }
 .sidebar-backdrop { display: none; position: fixed; inset: 0; top: var(--header-h); background: rgba(0,0,0,0.5); z-index: 150; }
-.logo { width: 48px; height: 48px; }
+.logo { width: 48px; height: 48px; object-fit: contain; }
 header h1 { font-size: 1.5rem; font-weight: 800; }
 header h1 span { color: var(--green); font-family: monospace; font-size: 1rem; }
 #account-status { font-size: 0.85rem; color: var(--text-dim); }
@@ -39,11 +39,19 @@ input, select { width: 100%; padding: 0.5rem; background: var(--bg); border: 1px
 .data-item-profit.negative { color: #ef4444; font-weight: 700; }
 .btn-focus { width: 100%; margin-top: 0.5rem; padding: 0.3rem; background: transparent; border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-weight: 600; }
 .btn-focus:hover { background: var(--accent); color: white; }
-.pattern-item { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; }
+.pattern-item { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 0.8rem; cursor: help; }
 .pattern-name { font-weight: 600; }
 .pattern-type.bullish { color: var(--green); }
 .pattern-type.bearish { color: #ef4444; }
 .pattern-type.neutral { color: var(--text-dim); }
+.pattern-item[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 300;
+    width: max-content; max-width: 240px;
+    background: #1f2a3a; color: #e5e7eb; border: 1px solid #3b82f6;
+    padding: 0.5rem 0.6rem; border-radius: 6px; font-size: 0.72rem; line-height: 1.4;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5); pointer-events: none;
+}
 .drawing-buttons { display: flex; flex-direction: column; gap: 0.5rem; }
 .btn-draw, .btn-stop, .btn-clear { padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem; transition: all 0.2s; }
 .btn-draw { background: var(--bg); color: var(--text); }
@@ -57,11 +65,7 @@ input, select { width: 100%; padding: 0.5rem; background: var(--bg); border: 1px
 @media (max-width: 768px) {
     .sidebar-toggle { display: block; }
     .sidebar-close { display: block; }
-    .sidebar {
-        position: fixed; left: 0; top: var(--header-h); bottom: 0; width: 280px;
-        z-index: 200; transform: translateX(-100%); transition: transform 0.3s;
-        box-shadow: 2px 0 10px rgba(0,0,0,0.5);
-    }
+    .sidebar { position: fixed; left: 0; top: var(--header-h); bottom: 0; width: 280px; z-index: 200; transform: translateX(-100%); transition: transform 0.3s; box-shadow: 2px 0 10px rgba(0,0,0,0.5); }
     .sidebar.open { transform: translateX(0); }
     .sidebar-backdrop.active { display: block; }
     header { padding: 1rem; }

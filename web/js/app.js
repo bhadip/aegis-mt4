@@ -1,43 +1,55 @@
 
 let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
 let highTrendSeries = null, lowTrendSeries = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7' };
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ec4899', highTrend: '#f97316', lowTrend: '#14b8a6' };
 let chartMode = 'overview';
 
-let isDrawing = false;
-let drawMode = null;
-let userHighPoints = [];
-let userLowPoints = [];
-let candleData = [];
-let barInterval = 3600;
+let isDrawing = false, drawMode = null;
+let userHighPoints = [], userLowPoints = [];
+let candleData = [], barInterval = 3600;
 
-function setStatus(msg, isErr) {
-    const s = document.getElementById('account-status');
-    if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
-}
+const PATTERN_INFO = {
+    'Doji': 'Open and close nearly equal - market indecision.',
+    'Hammer': 'Small body with long lower wick after a downtrend - bullish reversal signal.',
+    'Inverted Hammer': 'Small body with long upper wick at a low - potential bullish reversal.',
+    'Shooting Star': 'Small body with long upper wick after an uptrend - bearish reversal signal.',
+    'Hanging Man': 'Hammer shape at a top - warns of a bearish reversal.',
+    'Marubozu': 'Full-bodied candle with no wicks - strong one-sided momentum.',
+    'Bullish Engulfing': 'A green body fully engulfs the prior red body - strong bullish reversal.',
+    'Bearish Engulfing': 'A red body fully engulfs the prior green body - strong bearish reversal.',
+    'Piercing Line': 'Green candle closes above the midpoint of the prior red - bullish reversal.',
+    'Dark Cloud Cover': 'Red candle closes below the midpoint of the prior green - bearish reversal.',
+    'Tweezer Bottom': 'Two candles with matching lows - support rejection, bullish.',
+    'Tweezer Top': 'Two candles with matching highs - resistance rejection, bearish.',
+    'Morning Star': 'Red, small-bodied, then green - three-candle bullish reversal.',
+    'Evening Star': 'Green, small-bodied, then red - three-candle bearish reversal.',
+    'Three White Soldiers': 'Three consecutive rising green candles - strong bullish trend.',
+    'Three Black Crows': 'Three consecutive falling red candles - strong bearish trend.'
+};
+
+function setStatus(msg, isErr) { const s = document.getElementById('account-status'); if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; } }
 function setDrawStatus(msg) { document.getElementById('draw-status').textContent = 'Mode: ' + msg; }
 
-function getSplinePoints(points, segments = 6) {
+// On-grid Catmull-Rom: samples ONLY at integer bar indices -> no off-grid times -> no candle shift.
+function getSplinePoints(points) {
     if (points.length < 2) return points.slice();
-    const result = [];
-    for (let i = 0; i < points.length - 1; i++) {
-        const p0 = points[Math.max(0, i - 1)];
-        const p1 = points[i];
-        const p2 = points[i + 1];
-        const p3 = points[Math.min(points.length - 1, i + 2)];
-        if (i === 0) result.push({ time: p1.time, value: p1.value });
-        for (let t = 1; t <= segments; t++) {
-            const f = t / segments, f2 = f * f, f3 = f2 * f;
-            const q0 = -f3 + 2 * f2 - f;
-            const q1 = 3 * f3 - 5 * f2 + 2;
-            const q2 = -3 * f3 + 4 * f2 + f;
-            const q3 = f3 - f2;
-            const value = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
-            const time = p1.time + (p2.time - p1.time) * f;
-            result.push({ time: Math.round(time), value: value });
-        }
+    const base = candleData.length ? candleData[0].time : points[0].time;
+    const idxs = points.map(p => (p.time - base) / barInterval);
+    const n = points.length, out = [];
+    const i0 = Math.floor(idxs[0]), i1 = Math.ceil(idxs[n - 1]);
+    for (let i = i0; i <= i1; i++) {
+        let k;
+        if (i <= idxs[0]) k = 0;
+        else if (i >= idxs[n - 1]) k = n - 2;
+        else { k = 0; for (let j = 0; j < n - 1; j++) { if (i >= idxs[j] && i < idxs[j + 1]) { k = j; break; } } }
+        const p0 = points[Math.max(0, k - 1)], p1 = points[k], p2 = points[k + 1], p3 = points[Math.min(n - 1, k + 2)];
+        const span = (idxs[k + 1] - idxs[k]) || 1;
+        const t = (i - idxs[k]) / span, t2 = t * t, t3 = t2 * t;
+        const q0 = -t3 + 2 * t2 - t, q1 = 3 * t3 - 5 * t2 + 2, q2 = -3 * t3 + 4 * t2 + t, q3 = t3 - t2;
+        const value = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
+        out.push({ time: base + i * barInterval, value });
     }
-    return result;
+    return out;
 }
 
 function snapPrice(c, clickPrice, mode) {
@@ -49,45 +61,21 @@ function snapPrice(c, clickPrice, mode) {
 }
 
 async function init() {
+    try { const h = await (await fetch('/api/health')).json(); document.getElementById('version').textContent = 'v' + h.version; setStatus('Connected to Bridge (v' + h.version + ')'); }
+    catch (e) { setStatus('Bridge unreachable: ' + e.message, true); }
     try {
-        const health = await fetch('/api/health').then(r => r.json());
-        document.getElementById('version').textContent = 'v' + health.version;
-        setStatus('Connected to Bridge (v' + health.version + ')');
-    } catch (e) { setStatus('Bridge unreachable: ' + e.message, true); }
-
-    try {
-        chart = LightweightCharts.createChart(document.getElementById('chart'), {
-            layout: { background: { color: '#0a0e1a' }, textColor: '#e5e7eb' },
-            grid: { vertLines: { color: '#1f2a3a' }, horzLines: { color: '#1f2a3a' } },
-            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-            timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 12 }
-        });
-        candleSeries = chart.addCandlestickSeries({
-            upColor: '#10b981', downColor: '#ef4444', borderVisible: false,
-            wickUpColor: '#10b981', wickDownColor: '#ef4444'
-        });
+        chart = LightweightCharts.createChart(document.getElementById('chart'), { layout: { background: { color: '#0a0e1a' }, textColor: '#e5e7eb' }, grid: { vertLines: { color: '#1f2a3a' }, horzLines: { color: '#1f2a3a' } }, crosshair: { mode: LightweightCharts.CrosshairMode.Normal }, timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 12 } });
+        candleSeries = chart.addCandlestickSeries({ upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444' });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
-
-    wireUI();
-    setupDrawing();
-    setupSidebar();
-    await loadCandles();
-    await loadPositions();
-    await loadOrders();
-    await loadPatterns();
-
-    try {
-        const ws = new WebSocket('ws://' + window.location.host);
-        ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); };
-        ws.onclose = () => setStatus('WebSocket closed', true);
-    } catch (e) { console.error('ws', e); }
+    wireUI(); setupDrawing(); setupSidebar();
+    await loadCandles(); await loadPositions(); await loadOrders(); await loadPatterns();
+    try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
 function setupSidebar() {
-    const sb = document.getElementById('sidebar');
-    const bd = document.getElementById('sidebar-backdrop');
+    const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop');
     const open = () => { sb.classList.add('open'); bd.classList.add('active'); };
     const close = () => { sb.classList.remove('open'); bd.classList.remove('active'); };
     document.getElementById('sidebar-toggle').addEventListener('click', () => sb.classList.contains('open') ? close() : open());
@@ -97,58 +85,24 @@ function setupSidebar() {
 
 function setupDrawing() {
     chart.subscribeClick((param) => {
-        if (!isDrawing && window.innerWidth <= 768) {
-            document.getElementById('sidebar').classList.remove('open');
-            document.getElementById('sidebar-backdrop').classList.remove('active');
-            return;
-        }
+        if (!isDrawing && window.innerWidth <= 768) { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-backdrop').classList.remove('active'); return; }
         if (!isDrawing || !param.point) return;
-
-        // Map click x -> logical bar index (works in empty/future space), then to an ON-GRID time.
         const logical = chart.timeScale().coordinateToLogical(param.point.x);
         if (logical === null || logical === undefined) return;
         const idx = Math.round(logical);
         if (idx < 0 || candleData.length === 0) return;
-
         const price = candleSeries.coordinateToPrice(param.point.y);
         if (price === null) return;
-
         let time, value;
-        if (idx < candleData.length) {
-            const c = candleData[idx];
-            time = c.time;                       // exact candle bar -> on-grid
-            value = snapPrice(c, price, drawMode);
-        } else {
-            time = candleData[0].time + idx * barInterval;  // future bar -> on-grid
-            value = price;                        // keep clicked price in empty space
-        }
-
+        if (idx < candleData.length) { const c = candleData[idx]; time = c.time; value = snapPrice(c, price, drawMode); }
+        else { time = candleData[0].time + idx * barInterval; value = price; }
         const pt = { time, value };
-        if (drawMode === 'high') { userHighPoints.push(pt); userHighPoints.sort((a,b)=>a.time-b.time); updateTrendSeries('high'); }
-        else if (drawMode === 'low') { userLowPoints.push(pt); userLowPoints.sort((a,b)=>a.time-b.time); updateTrendSeries('low'); }
+        if (drawMode === 'high') { userHighPoints.push(pt); userHighPoints.sort((a, b) => a.time - b.time); updateTrendSeries('high'); }
+        else if (drawMode === 'low') { userLowPoints.push(pt); userLowPoints.sort((a, b) => a.time - b.time); updateTrendSeries('low'); }
     });
-
-    document.getElementById('btn-draw-high').addEventListener('click', () => {
-        isDrawing = true; drawMode = 'high';
-        document.getElementById('btn-draw-high').classList.add('active');
-        document.getElementById('btn-draw-low').classList.remove('active');
-        document.getElementById('btn-stop-draw').classList.remove('inactive');
-        setDrawStatus('Drawing HIGH Trend (click candles or future area)');
-    });
-    document.getElementById('btn-draw-low').addEventListener('click', () => {
-        isDrawing = true; drawMode = 'low';
-        document.getElementById('btn-draw-low').classList.add('active');
-        document.getElementById('btn-draw-high').classList.remove('active');
-        document.getElementById('btn-stop-draw').classList.remove('inactive');
-        setDrawStatus('Drawing LOW Trend (click candles or future area)');
-    });
-    document.getElementById('btn-stop-draw').addEventListener('click', () => {
-        isDrawing = false; drawMode = null;
-        document.getElementById('btn-draw-high').classList.remove('active');
-        document.getElementById('btn-draw-low').classList.remove('active');
-        document.getElementById('btn-stop-draw').classList.add('inactive');
-        setDrawStatus('Inactive (click Draw to resume)');
-    });
+    document.getElementById('btn-draw-high').addEventListener('click', () => { isDrawing = true; drawMode = 'high'; document.getElementById('btn-draw-high').classList.add('active'); document.getElementById('btn-draw-low').classList.remove('active'); document.getElementById('btn-stop-draw').classList.remove('inactive'); setDrawStatus('Drawing HIGH Trend'); });
+    document.getElementById('btn-draw-low').addEventListener('click', () => { isDrawing = true; drawMode = 'low'; document.getElementById('btn-draw-low').classList.add('active'); document.getElementById('btn-draw-high').classList.remove('active'); document.getElementById('btn-stop-draw').classList.remove('inactive'); setDrawStatus('Drawing LOW Trend'); });
+    document.getElementById('btn-stop-draw').addEventListener('click', () => { isDrawing = false; drawMode = null; document.getElementById('btn-draw-high').classList.remove('active'); document.getElementById('btn-draw-low').classList.remove('active'); document.getElementById('btn-stop-draw').classList.add('inactive'); setDrawStatus('Inactive'); });
     document.getElementById('btn-clear-high').addEventListener('click', () => { userHighPoints = []; highTrendSeries.setData([]); });
     document.getElementById('btn-clear-low').addEventListener('click', () => { userLowPoints = []; lowTrendSeries.setData([]); });
 }
@@ -159,13 +113,11 @@ function updateTrendSeries(type) {
     const color = type === 'high' ? colors.highTrend : colors.lowTrend;
     if (points.length === 0) { series.setData([]); return; }
     series.applyOptions({ color });
-    series.setData(getSplinePoints(points, 6));
+    series.setData(getSplinePoints(points));
 }
 
 function wireUI() {
-    const bl = document.getElementById('buy-limit');
-    const tp = document.getElementById('take-profit');
-    const res = document.getElementById('resistance');
+    const bl = document.getElementById('buy-limit'), tp = document.getElementById('take-profit'), res = document.getElementById('resistance');
     if (bl) bl.addEventListener('input', e => { if (blLine) blLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (tp) tp.addEventListener('input', e => { if (tpLine) tpLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
@@ -184,24 +136,19 @@ function wireUI() {
 async function loadCandles() {
     const symbol = document.getElementById('symbol-select').value;
     try {
-        const res = await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=H1');
-        const data = await res.json();
+        const data = await (await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=H1')).json();
         candleData = data.candles;
         if (candleData.length >= 2) barInterval = candleData[1].time - candleData[0].time;
-
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
         if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
         if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
-
         candleSeries.setData(data.candles);
         chart.timeScale().fitContent();
-
         const blPrice = parseFloat(document.getElementById('buy-limit').value) || 15280;
         const tpPrice = parseFloat(document.getElementById('take-profit').value) || 15440;
         const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
         const supPrice = blPrice - 100;
-
         blLine = candleSeries.createPriceLine({ price: blPrice, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: tpPrice, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
@@ -210,45 +157,32 @@ async function loadCandles() {
 }
 
 async function loadPositions() {
-    try {
-        const positions = await (await fetch('/api/positions')).json();
-        document.getElementById('positions-list').innerHTML = positions.map(p => `
-            <div class="data-item">
-                <div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div>
-                <div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div>
-                <div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div>
-                <button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button>
-            </div>`).join('');
-    } catch (e) { console.error('Positions load failed', e); }
+    try { const positions = await (await fetch('/api/positions')).json(); document.getElementById('positions-list').innerHTML = positions.map(p => `
+        <div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div>
+        <div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div>
+        <div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div>
+        <button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join(''); } catch (e) { console.error(e); }
 }
 
 async function loadOrders() {
-    try {
-        const orders = await (await fetch('/api/orders')).json();
-        document.getElementById('orders-list').innerHTML = orders.map(o => `
-            <div class="data-item">
-                <div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div>
-                <div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div>
-                <button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button>
-            </div>`).join('');
-    } catch (e) { console.error('Orders load failed', e); }
+    try { const orders = await (await fetch('/api/orders')).json(); document.getElementById('orders-list').innerHTML = orders.map(o => `
+        <div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div>
+        <div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div>
+        <button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join(''); } catch (e) { console.error(e); }
 }
 
 async function loadPatterns() {
     try {
         const patterns = await (await fetch('/api/patterns')).json();
-        document.getElementById('patterns-list').innerHTML = patterns.map(p => `
-            <div class="pattern-item"><span class="pattern-name">${p.name}</span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`).join('');
-    } catch (e) { console.error('Patterns load failed', e); }
+        document.getElementById('patterns-list').innerHTML = patterns.map(p => {
+            const tip = (PATTERN_INFO[p.name] || '').replace(/"/g, '&quot;');
+            return `<div class="pattern-item" data-tip="${tip}"><span class="pattern-name">${p.name}</span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`;
+        }).join('');
+    } catch (e) { console.error(e); }
 }
 
 window.focusTrade = function(ticket) { setMode('focus'); setStatus('Focus Mode: Trade #' + ticket, false); };
-
-function setMode(mode) {
-    chartMode = mode;
-    document.getElementById('mode-overview').classList.toggle('active', mode === 'overview');
-    document.getElementById('mode-focus').classList.toggle('active', mode === 'focus');
-}
+function setMode(mode) { chartMode = mode; document.getElementById('mode-overview').classList.toggle('active', mode === 'overview'); document.getElementById('mode-focus').classList.toggle('active', mode === 'focus'); }
 
 async function placeOrder() {
     const symbol = document.getElementById('symbol-select').value;

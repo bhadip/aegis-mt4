@@ -1,12 +1,18 @@
 # Changelog
 
-## [0.7.1] - 2026-11-26
+## [0.8.0] - 2026-11-26
 ### Fixed
-- Candle shift on click: replaced the non-existent `timeToLogical` with `coordinateToLogical` and mapped every click to an ON-GRID time (exact candle bar, or firstTime + idx*barInterval for future), so the shared time-scale never invents finer bars.
-- Future clicks now register (same root cause as the shift).
-- 'Stop Drawing' button now starts grey/inactive and only enables while a Draw mode is active.
-- Mobile sidebar no longer covers the hamburger: it starts below the header (top: header height); added a backdrop and an X close button; hamburger is a true toggle.
-- barInterval is derived from real candle data instead of hardcoded 3600.
+- Candle shift on click: spline now samples ONLY at integer bar indices (on-grid), removing off-grid times that forced extra bars.
+- Future-area clicks now land on the same bar grid (no shift).
+- Integrated user-provided logo.png + favicon.ico (ImageMagick trim+center, graceful fallback).
+- Distinct default colors: removed duplicates (High-Trend==Resistance, Low-Trend~Support).
+### Added
+- Pattern catalog (16 types) with hover tooltips explaining each pattern.
+- News Scan requirements noted: both modes, 2 concurrent scans (ND100 + XAUUSD).
+
+## [0.7.1]
+### Fixed
+- On-grid click mapping; stop-btn default grey; mobile close/backdrop.
 
 ## [0.7.0]
 ### Added
