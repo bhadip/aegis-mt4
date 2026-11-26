@@ -1,14 +1,21 @@
 # Changelog
 
-## [0.6.1] - 2026-11-26
+## [0.7.0] - 2026-11-26
+### Added
+- **Smart Point Snapping**: Clicks now snap to the nearest significant candle point (HIGH/LOW priority, with fallback to OPEN/CLOSE based on candle direction).
+- **Future Area Clicks**: Fixed time calculation for clicks beyond the last candle using logical index extrapolation.
+- **Unlimited Clicks**: Removed the 3+3 point limit; accept any number of clicks until 'Stop Drawing' is clicked.
+- **Button State**: 'Stop Drawing' button turns grey (inactive) after stopping; re-enables when starting a new draw.
+- **Mobile Sidebar**: Added hamburger menu button; sidebar slides in/out on mobile; clicking chart closes sidebar.
+- **No Candle Shift**: Removed redundant `rightOffset` application after `fitContent()` to prevent chart shifting.
+
+## [0.6.1]
 ### Fixed
-- Removed the auto slope-projection: the trend line/curve now passes through ONLY the points the user clicked (smoothed). No line is generated on its own.
-- Enabled clicking points BEYOND the last candle (future/empty region) by deriving time from the x-coordinate (`coordinateToTime`) instead of `param.time`, and keeping a right-offset after `fitContent`.
-- 2 clicked points -> straight line; 3+ -> smooth Catmull-Rom curve, ending exactly at the last clicked point.
+- Removed auto-projection; enabled future-region clicks.
 
 ## [0.6.0]
 ### Added
-- Manual drawing tool (Draw High/Low, Stop, Clear) with spline smoothing.
+- Manual drawing tool with spline smoothing.
 
 ## [0.5.0]
 ### Added
