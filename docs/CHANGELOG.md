@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.6] - 2026-11-26
+### Fixed
+- Stale-version-on-rebuild: the VERSION file is now written to disk BEFORE `docker compose up --build`, so `COPY VERSION` bakes the correct version into the image (the two prior rebuilds ran before the file update).
+
+# Changelog
+
 ## [0.10.5] - 2026-11-26
 ### Fixed
 - Rebuilt Docker after VERSION file update to ensure container has correct version.
