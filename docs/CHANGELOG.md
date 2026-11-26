@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.7] - 2026-11-26
+### Fixed
+- Stopped ImageMagick processing of user-provided logo.png and favicon.ico (trim/resize was making them worse).
+- Fixed logo CSS: removed forced 70% width/height that caused clipping; now uses max-width/max-height with object-fit:contain.
+- Increased logo box to 56x56px for better visibility.
+
+# Changelog
+
 ## [0.10.6] - 2026-11-26
 ### Fixed
 - Stale-version-on-rebuild: the VERSION file is now written to disk BEFORE `docker compose up --build`, so `COPY VERSION` bakes the correct version into the image (the two prior rebuilds ran before the file update).
