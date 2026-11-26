@@ -4,21 +4,18 @@ let highTrendSeries = null, lowTrendSeries = null;
 let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ef4444', highTrend: '#ef4444', lowTrend: '#a855f7' };
 let chartMode = 'overview';
 
-// Drawing state
 let isDrawing = false;
 let drawMode = null;
 let userHighPoints = [];
 let userLowPoints = [];
 let candleData = [];
-const BAR_INTERVAL = 3600; // H1 = 1 hour
+let barInterval = 3600;
 
 function setStatus(msg, isErr) {
     const s = document.getElementById('account-status');
     if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; }
 }
-function setDrawStatus(msg) {
-    document.getElementById('draw-status').textContent = 'Mode: ' + msg;
-}
+function setDrawStatus(msg) { document.getElementById('draw-status').textContent = 'Mode: ' + msg; }
 
 function getSplinePoints(points, segments = 6) {
     if (points.length < 2) return points.slice();
@@ -41,6 +38,14 @@ function getSplinePoints(points, segments = 6) {
         }
     }
     return result;
+}
+
+function snapPrice(c, clickPrice, mode) {
+    const isBull = c.close > c.open;
+    let primary, secondary;
+    if (mode === 'high') { primary = c.high; secondary = isBull ? c.close : c.open; }
+    else { primary = c.low; secondary = isBull ? c.open : c.close; }
+    return Math.abs(clickPrice - primary) < Math.abs(clickPrice - secondary) ? primary : secondary;
 }
 
 async function init() {
@@ -67,7 +72,7 @@ async function init() {
 
     wireUI();
     setupDrawing();
-    setupSidebarToggle();
+    setupSidebar();
     await loadCandles();
     await loadPositions();
     await loadOrders();
@@ -80,126 +85,72 @@ async function init() {
     } catch (e) { console.error('ws', e); }
 }
 
-function setupSidebarToggle() {
-    const toggle = document.getElementById('sidebar-toggle');
-    const sidebar = document.getElementById('sidebar');
-    toggle.addEventListener('click', () => {
-        sidebar.classList.toggle('open');
-    });
+function setupSidebar() {
+    const sb = document.getElementById('sidebar');
+    const bd = document.getElementById('sidebar-backdrop');
+    const open = () => { sb.classList.add('open'); bd.classList.add('active'); };
+    const close = () => { sb.classList.remove('open'); bd.classList.remove('active'); };
+    document.getElementById('sidebar-toggle').addEventListener('click', () => sb.classList.contains('open') ? close() : open());
+    document.getElementById('sidebar-close').addEventListener('click', close);
+    bd.addEventListener('click', close);
 }
 
 function setupDrawing() {
     chart.subscribeClick((param) => {
-        // Close sidebar on mobile when clicking chart (if not drawing)
         if (!isDrawing && window.innerWidth <= 768) {
             document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebar-backdrop').classList.remove('active');
             return;
         }
-        
         if (!isDrawing || !param.point) return;
-        
-        let time = chart.timeScale().coordinateToTime(param.point.x);
-        
-        // If time is null (future area), calculate from logical index
-        if (time === null || time === undefined) {
-            const logical = chart.timeScale().coordinateToLogical(param.point.x);
-            if (logical !== null && logical !== undefined && candleData.length > 0) {
-                const lastCandle = candleData[candleData.length - 1];
-                const lastLogical = chart.timeScale().timeToLogical(lastCandle.time);
-                const barsOffset = Math.round(logical - lastLogical);
-                time = lastCandle.time + barsOffset * BAR_INTERVAL;
-            }
-        }
-        
+
+        // Map click x -> logical bar index (works in empty/future space), then to an ON-GRID time.
+        const logical = chart.timeScale().coordinateToLogical(param.point.x);
+        if (logical === null || logical === undefined) return;
+        const idx = Math.round(logical);
+        if (idx < 0 || candleData.length === 0) return;
+
         const price = candleSeries.coordinateToPrice(param.point.y);
-        if (time === null || time === undefined || price === null) return;
-        
-        // Smart snapping to candle points
-        const snappedPoint = snapToCandlePoint(time, price, drawMode);
-        
-        if (drawMode === 'high') {
-            userHighPoints.push(snappedPoint);
-            userHighPoints.sort((a, b) => a.time - b.time);
-            updateTrendSeries('high');
-        } else if (drawMode === 'low') {
-            userLowPoints.push(snappedPoint);
-            userLowPoints.sort((a, b) => a.time - b.time);
-            updateTrendSeries('low');
+        if (price === null) return;
+
+        let time, value;
+        if (idx < candleData.length) {
+            const c = candleData[idx];
+            time = c.time;                       // exact candle bar -> on-grid
+            value = snapPrice(c, price, drawMode);
+        } else {
+            time = candleData[0].time + idx * barInterval;  // future bar -> on-grid
+            value = price;                        // keep clicked price in empty space
         }
+
+        const pt = { time, value };
+        if (drawMode === 'high') { userHighPoints.push(pt); userHighPoints.sort((a,b)=>a.time-b.time); updateTrendSeries('high'); }
+        else if (drawMode === 'low') { userLowPoints.push(pt); userLowPoints.sort((a,b)=>a.time-b.time); updateTrendSeries('low'); }
     });
 
     document.getElementById('btn-draw-high').addEventListener('click', () => {
-        isDrawing = true;
-        drawMode = 'high';
+        isDrawing = true; drawMode = 'high';
         document.getElementById('btn-draw-high').classList.add('active');
         document.getElementById('btn-draw-low').classList.remove('active');
         document.getElementById('btn-stop-draw').classList.remove('inactive');
-        setDrawStatus('Drawing HIGH Trend (click any candle or future area)');
+        setDrawStatus('Drawing HIGH Trend (click candles or future area)');
     });
-    
     document.getElementById('btn-draw-low').addEventListener('click', () => {
-        isDrawing = true;
-        drawMode = 'low';
+        isDrawing = true; drawMode = 'low';
         document.getElementById('btn-draw-low').classList.add('active');
         document.getElementById('btn-draw-high').classList.remove('active');
         document.getElementById('btn-stop-draw').classList.remove('inactive');
-        setDrawStatus('Drawing LOW Trend (click any candle or future area)');
+        setDrawStatus('Drawing LOW Trend (click candles or future area)');
     });
-    
     document.getElementById('btn-stop-draw').addEventListener('click', () => {
-        isDrawing = false;
-        drawMode = null;
+        isDrawing = false; drawMode = null;
         document.getElementById('btn-draw-high').classList.remove('active');
         document.getElementById('btn-draw-low').classList.remove('active');
         document.getElementById('btn-stop-draw').classList.add('inactive');
         setDrawStatus('Inactive (click Draw to resume)');
     });
-    
-    document.getElementById('btn-clear-high').addEventListener('click', () => {
-        userHighPoints = [];
-        highTrendSeries.setData([]);
-    });
-    
-    document.getElementById('btn-clear-low').addEventListener('click', () => {
-        userLowPoints = [];
-        lowTrendSeries.setData([]);
-    });
-}
-
-function findNearestCandle(time) {
-    if (candleData.length === 0) return null;
-    let nearest = candleData[0];
-    let minDiff = Math.abs(time - nearest.time);
-    for (let i = 1; i < candleData.length; i++) {
-        const diff = Math.abs(time - candleData[i].time);
-        if (diff < minDiff) {
-            minDiff = diff;
-            nearest = candleData[i];
-        }
-    }
-    return nearest;
-}
-
-function snapToCandlePoint(time, clickPrice, mode) {
-    const candle = findNearestCandle(time);
-    if (!candle) return { time, value: clickPrice };
-    
-    const isBullish = candle.close > candle.open;
-    let primary, secondary;
-    
-    if (mode === 'high') {
-        primary = candle.high;
-        secondary = isBullish ? candle.close : candle.open;
-    } else {
-        primary = candle.low;
-        secondary = isBullish ? candle.open : candle.close;
-    }
-    
-    const distPrimary = Math.abs(clickPrice - primary);
-    const distSecondary = Math.abs(clickPrice - secondary);
-    const snappedPrice = distPrimary < distSecondary ? primary : secondary;
-    
-    return { time: candle.time, value: snappedPrice };
+    document.getElementById('btn-clear-high').addEventListener('click', () => { userHighPoints = []; highTrendSeries.setData([]); });
+    document.getElementById('btn-clear-low').addEventListener('click', () => { userLowPoints = []; lowTrendSeries.setData([]); });
 }
 
 function updateTrendSeries(type) {
@@ -218,14 +169,12 @@ function wireUI() {
     if (bl) bl.addEventListener('input', e => { if (blLine) blLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (tp) tp.addEventListener('input', e => { if (tpLine) tpLine.applyOptions({ price: parseFloat(e.target.value) }); });
     if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
-    
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; if (supportLine) supportLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    
     document.getElementById('symbol-select').addEventListener('change', loadCandles);
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
@@ -237,8 +186,9 @@ async function loadCandles() {
     try {
         const res = await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=H1');
         const data = await res.json();
-        candleData = data.candles; // Store for snapping
-        
+        candleData = data.candles;
+        if (candleData.length >= 2) barInterval = candleData[1].time - candleData[0].time;
+
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
         if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
@@ -261,52 +211,34 @@ async function loadCandles() {
 
 async function loadPositions() {
     try {
-        const res = await fetch('/api/positions');
-        const positions = await res.json();
+        const positions = await (await fetch('/api/positions')).json();
         document.getElementById('positions-list').innerHTML = positions.map(p => `
             <div class="data-item">
-                <div class="data-item-header">
-                    <span class="data-item-symbol">${p.symbol}</span>
-                    <span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span>
-                </div>
+                <div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div>
                 <div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div>
-                <div class="data-item-header">
-                    <span class="data-item-details">Current: ${p.current}</span>
-                    <span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span>
-                </div>
+                <div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div>
                 <button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button>
-            </div>
-        `).join('');
+            </div>`).join('');
     } catch (e) { console.error('Positions load failed', e); }
 }
 
 async function loadOrders() {
     try {
-        const res = await fetch('/api/orders');
-        const orders = await res.json();
+        const orders = await (await fetch('/api/orders')).json();
         document.getElementById('orders-list').innerHTML = orders.map(o => `
             <div class="data-item">
-                <div class="data-item-header">
-                    <span class="data-item-symbol">${o.symbol}</span>
-                    <span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span>
-                </div>
+                <div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div>
                 <div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div>
                 <button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button>
-            </div>
-        `).join('');
+            </div>`).join('');
     } catch (e) { console.error('Orders load failed', e); }
 }
 
 async function loadPatterns() {
     try {
-        const res = await fetch('/api/patterns');
-        const patterns = await res.json();
+        const patterns = await (await fetch('/api/patterns')).json();
         document.getElementById('patterns-list').innerHTML = patterns.map(p => `
-            <div class="pattern-item">
-                <span class="pattern-name">${p.name}</span>
-                <span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span>
-            </div>
-        `).join('');
+            <div class="pattern-item"><span class="pattern-name">${p.name}</span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`).join('');
     } catch (e) { console.error('Patterns load failed', e); }
 }
 
@@ -324,8 +256,7 @@ async function placeOrder() {
     const tp = parseFloat(document.getElementById('take-profit').value);
     let lots = parseFloat(document.getElementById('lot-size').value);
     if (confirm('Place BUY LIMIT on ' + symbol + ' at ' + bl + ' with TP ' + tp + ' and ' + lots + ' lots?')) {
-        const payload = { accountId: '502563413', action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp };
-        await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: '502563413', action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp }) });
         document.getElementById('lot-size').value = 0.01;
         alert('Order queued for MT4. Lot size reset to 0.01.');
     }

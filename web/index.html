@@ -10,15 +10,17 @@
 </head>
 <body>
     <header>
-        <button id="sidebar-toggle" class="sidebar-toggle">☰</button>
+        <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
         <img src="img/aegis-icon.svg" alt="Aegis" class="logo">
         <div>
             <h1>Aegis MT4 <span id="version">v...</span></h1>
             <p id="account-status">Connecting...</p>
         </div>
     </header>
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
     <main>
         <aside class="sidebar" id="sidebar">
+            <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
             <div class="panel">
                 <h3>Chart Mode</h3>
                 <div class="toggle-group">
@@ -47,7 +49,7 @@
                 <div class="drawing-buttons">
                     <button id="btn-draw-high" class="btn-draw">Draw High Trend</button>
                     <button id="btn-draw-low" class="btn-draw">Draw Low Trend</button>
-                    <button id="btn-stop-draw" class="btn-stop">Stop Drawing</button>
+                    <button id="btn-stop-draw" class="btn-stop inactive">Stop Drawing</button>
                     <button id="btn-clear-high" class="btn-clear">Clear High</button>
                     <button id="btn-clear-low" class="btn-clear">Clear Low</button>
                 </div>
