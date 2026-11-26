@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0] - 2026-11-26
+### Added
+- Removed mock candle fallback: chart shows empty state + banner when EA not connected.
+- Added MT4 Account ID input to web UI (must match EA's InpAccountId).
+- Added Symbol + Timeframe selector; web auto-polls every 5s.
+- Added Fully-Autonomous mode with gates() badges (system active, margin safe, exposure OK, H1 trend, ATH zone, grid distance).
+- Added EA Configuration panel (Base Lot, Grid Distance, Equity Multiplier, Formula Tuning).
+- Added /api/gates endpoint computing all boolean gates for auto mode.
+- Fixed v0.11.1 indentation bug.
+- Fixed Execute/Leave It button clicks with robust e.target.closest().
+- Bridge serves REAL positions from EA state cache (empty if not connected).
+
+# Changelog
+
 ## [0.11.0] - 2026-11-26
 ### Added
 - Trading mode switch: Semi-Autonomous (Advisor) vs Fully-Autonomous (Auto); Fully mode hides advisor panels and shows Auto-Strategy config (name, risk %, max lots, daily loss limit, Start/Stop engine). Endpoints /api/mode, /api/strategy (persisted).

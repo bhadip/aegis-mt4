@@ -26,6 +26,9 @@
             <button id="sugg-leave" class="btn-leave">✋ Leave It</button>
         </div>
     </div>
+    <div id="no-data-banner" class="no-data-banner" hidden>
+        ⚠️ EA NOT CONNECTED — no live data. Check Account ID and wait 30s.
+    </div>
     <main>
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
@@ -45,8 +48,12 @@
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
+                <label>MT4 Account ID</label>
+                <input type="text" id="account-id-input" value="502563413" style="margin-bottom:0.5rem;">
                 <label>Symbol</label>
                 <select id="symbol-select"><option value=".ND-">.ND-</option><option value="XAUUSD">XAUUSD</option></select>
+                <label>Timeframe</label>
+                <select id="tf-select"><option value="M15">M15</option><option value="H1">H1</option><option value="H4">H4</option><option value="D1">D1</option></select>
                 <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label>
                 <input type="number" id="buy-limit" step="0.01" value="15280.00">
                 <label>Take Profit <span class="hint-inline">(drag line)</span></label>
@@ -70,6 +77,7 @@
                 <label>Daily Loss Limit %</label>
                 <input type="number" id="strat-loss" step="0.1" min="0.5" max="20" value="2">
                 <button id="engine-toggle" class="btn-primary">▶ Start Engine</button>
+                <div id="gates-display" style="margin-top:1rem;"></div>
             </div>
             <div class="panel" id="semi-drawing">
                 <h3>Drawing Tools</h3>
@@ -103,6 +111,26 @@
                     <button id="news-scan-now" class="btn-draw">Run Scan Now</button>
                 </div>
                 <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
+            </div>
+            <div class="panel" id="ea-config-panel">
+                <h3>EA Configuration</h3>
+                <label>Base Lot Size</label>
+                <input type="number" id="ea-base-lot" step="0.01" min="0.01" value="0.01">
+                <label>Grid Distance (fallback, pts)</label>
+                <input type="number" id="ea-grid-dist" step="1" min="10" value="100">
+                <label>Equity Multiplier</label>
+                <input type="number" id="ea-equity-mult" step="100" min="100" value="1000">
+                <h4 style="margin-top:1rem; color:var(--accent);">Formula Tuning</h4>
+                <label>Grid Min</label><input type="number" id="ea-grid-min" step="1" value="50">
+                <label>Grid Max</label><input type="number" id="ea-grid-max" step="1" value="300">
+                <label>Grid Step %</label><input type="number" id="ea-grid-step" step="1" value="25">
+                <label>ATH Thr %</label><input type="number" id="ea-ath-thr" step="0.01" value="0.15">
+                <label>TP Min</label><input type="number" id="ea-tp-min" step="1" value="10">
+                <label>TP Max</label><input type="number" id="ea-tp-max" step="1" value="120">
+                <label>Tier1 Mult</label><input type="number" id="ea-tier1-mult" step="0.01" value="0.1">
+                <label>Tier Step</label><input type="number" id="ea-tier-step" step="0.01" value="0.2">
+                <button id="ea-apply" class="btn-primary">1) Apply to EA Now</button>
+                <button id="ea-save-default" class="btn-secondary">2) Save as New Default</button>
             </div>
             <div class="panel">
                 <h3>Colors</h3>
