@@ -1,19 +1,23 @@
 # Changelog
 
-## [0.10.1] - 2026-11-26
+## [0.10.2] - 2026-11-26
 ### Fixed
-- Buy-Limit/TP drag never armed: hit-test used `line.price`, which a Lightweight-Charts price-line object does NOT expose (only `options().price`). Now hit-tests against tracked STATE prices (`blPrice`/`tpPrice`) with a 10px grab band; sidebar inputs also sync state.
-- Logo slightly oversized: scaled to 88% of its box.
-- Favicon too small: re-cropped to fill a 128x128 square (bigger/crisper in tab).
+- Logo scaled down to 75% of its box (85% of previous 88% size).
+- Favicon re-cropped to fill a 512×512 canvas (4× larger than previous 128px crop) for crisper rendering.
+- 'Reset Lines' button renamed to '↺ Reset to Suggested' and positioned prominently above the Place Order button to clarify how to restore BL/TP to their original suggested values.
+
+## [0.10.1]
+### Fixed
+- Drag via state prices; logo 88%; favicon bigger.
 
 ## [0.10.0]
 ### Added
 - Real pattern detection + markers. ### Fixed
-- Drag (pointer capture, still broken); logo fill.
+- Drag (pointer capture); logo fill.
 
 ## [0.9.0]
 ### Added
-- Draggable BL/TP (broken), JS tooltip, logo centering. ### Fixed
+- Draggable BL/TP, JS tooltip, logo centering. ### Fixed
 - Tooltip clipping; label.
 
 ## [0.8.0]

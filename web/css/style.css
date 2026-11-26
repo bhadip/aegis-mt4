@@ -7,7 +7,7 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 2rem; h
 .sidebar-close { display: none; position: absolute; top: 0.5rem; right: 0.5rem; background: none; border: none; color: var(--text-dim); font-size: 1.2rem; cursor: pointer; }
 .sidebar-backdrop { display: none; position: fixed; inset: 0; top: var(--header-h); background: rgba(0,0,0,0.5); z-index: 150; }
 .logo-box { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.logo { width: 88%; height: 88%; object-fit: contain; display: block; }
+.logo { width: 75%; height: 75%; object-fit: contain; display: block; }
 header h1 { font-size: 1.5rem; font-weight: 800; }
 header h1 span { color: var(--green); font-family: monospace; font-size: 1rem; }
 #account-status { font-size: 0.85rem; color: var(--text-dim); }

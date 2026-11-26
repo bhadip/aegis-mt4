@@ -8,7 +8,7 @@ let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
 let suggestedBL = 15280, suggestedTP = 15440;
-let blPrice = 15280, tpPrice = 15440;   // STATE prices (price-line object has no .price)
+let blPrice = 15280, tpPrice = 15440;
 let dragTarget = null;
 const GRAB_PX = 10;
 
@@ -118,7 +118,6 @@ function initTooltip() {
     document.addEventListener('pointerout', e => { if (e.target.closest('.pattern-item')) hide(); });
 }
 
-// ---------- Draggable BL/TP via STATE prices + pointer capture ----------
 function chartY(e) { const rect = document.getElementById('chart').getBoundingClientRect(); return e.clientY - rect.top; }
 function nearLineY(e, price) {
     const coord = candleSeries.priceToCoordinate(price);
