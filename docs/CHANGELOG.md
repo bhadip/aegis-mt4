@@ -1,10 +1,14 @@
 # Changelog
 
-## [0.10.3] - 2026-11-26
+## [0.10.4] - 2026-11-26
 ### Fixed
-- Logo no longer clipped: removed fixed width/height from CSS, now uses max-width/max-height with auto dimensions.
-- Favicon re-cropped to 256×256 with proper fill (previous crop may have failed silently).
-- Logo box changed from 56×56 to 48×48 to better fit the header height.
+- Logo reduced to 70% of its 48px box (~34px rendered) — no longer oversized.
+- Favicon re-cropped to 512×512 for maximum crispness in browser tab.
+- Docker container rebuilt to bake new image files (host file replacements don't affect running container).
+
+## [0.10.3]
+### Fixed
+- Logo no clipping; favicon proper fill.
 
 ## [0.10.2]
 ### Fixed
