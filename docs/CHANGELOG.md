@@ -1,10 +1,14 @@
 # Changelog
 
-## [0.10.2] - 2026-11-26
+## [0.10.3] - 2026-11-26
 ### Fixed
-- Logo scaled down to 75% of its box (85% of previous 88% size).
-- Favicon re-cropped to fill a 512×512 canvas (4× larger than previous 128px crop) for crisper rendering.
-- 'Reset Lines' button renamed to '↺ Reset to Suggested' and positioned prominently above the Place Order button to clarify how to restore BL/TP to their original suggested values.
+- Logo no longer clipped: removed fixed width/height from CSS, now uses max-width/max-height with auto dimensions.
+- Favicon re-cropped to 256×256 with proper fill (previous crop may have failed silently).
+- Logo box changed from 56×56 to 48×48 to better fit the header height.
+
+## [0.10.2]
+### Fixed
+- Logo 75%; favicon 512px; reset button renamed.
 
 ## [0.10.1]
 ### Fixed
