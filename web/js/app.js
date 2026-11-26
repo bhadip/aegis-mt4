@@ -7,27 +7,26 @@ let chartMode = 'overview';
 let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
-
 let suggestedBL = 15280, suggestedTP = 15440;
-let dragTarget = null; // 'bl' | 'tp' | null
+let dragTarget = null;
 
 const PATTERN_INFO = {
     'Doji': 'Open and close nearly equal - market indecision.',
-    'Hammer': 'Small body with long lower wick after a downtrend - bullish reversal signal.',
-    'Inverted Hammer': 'Small body with long upper wick at a low - potential bullish reversal.',
-    'Shooting Star': 'Small body with long upper wick after an uptrend - bearish reversal signal.',
-    'Hanging Man': 'Hammer shape at a top - warns of a bearish reversal.',
-    'Marubozu': 'Full-bodied candle with no wicks - strong one-sided momentum.',
-    'Bullish Engulfing': 'A green body fully engulfs the prior red body - strong bullish reversal.',
-    'Bearish Engulfing': 'A red body fully engulfs the prior green body - strong bearish reversal.',
-    'Piercing Line': 'Green candle closes above the midpoint of the prior red - bullish reversal.',
-    'Dark Cloud Cover': 'Red candle closes below the midpoint of the prior green - bearish reversal.',
-    'Tweezer Bottom': 'Two candles with matching lows - support rejection, bullish.',
-    'Tweezer Top': 'Two candles with matching highs - resistance rejection, bearish.',
-    'Morning Star': 'Red, small-bodied, then green - three-candle bullish reversal.',
-    'Evening Star': 'Green, small-bodied, then red - three-candle bearish reversal.',
-    'Three White Soldiers': 'Three consecutive rising green candles - strong bullish trend.',
-    'Three Black Crows': 'Three consecutive falling red candles - strong bearish trend.'
+    'Hammer': 'Long lower wick, small body after a downtrend - bullish reversal.',
+    'Inverted Hammer': 'Long upper wick, small body at a low - potential bullish reversal.',
+    'Shooting Star': 'Long upper wick, small body after an uptrend - bearish reversal.',
+    'Hanging Man': 'Hammer shape at a top - warns of bearish reversal.',
+    'Marubozu': 'Full body, no wicks - strong one-sided momentum.',
+    'Bullish Engulfing': 'Green body fully engulfs prior red body - bullish reversal.',
+    'Bearish Engulfing': 'Red body fully engulfs prior green body - bearish reversal.',
+    'Piercing Line': 'Green closes above midpoint of prior red body - bullish reversal.',
+    'Dark Cloud Cover': 'Red closes below midpoint of prior green body - bearish reversal.',
+    'Tweezer Bottom': 'Two matching lows - support rejection, bullish.',
+    'Tweezer Top': 'Two matching highs - resistance rejection, bearish.',
+    'Morning Star': 'Red, small body, then green - three-candle bullish reversal.',
+    'Evening Star': 'Green, small body, then red - three-candle bearish reversal.',
+    'Three White Soldiers': 'Three rising green candles - strong bullish trend.',
+    'Three Black Crows': 'Three falling red candles - strong bearish trend.'
 };
 
 function setStatus(msg, isErr) { const s = document.getElementById('account-status'); if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; } }
@@ -62,34 +61,94 @@ function snapPrice(c, clickPrice, mode) {
     return Math.abs(clickPrice - primary) < Math.abs(clickPrice - secondary) ? primary : secondary;
 }
 
-// ---- JS tooltip (never clipped) ----
-function initTooltip() {
-    const tip = document.getElementById('tooltip');
-    const show = (text, x, y) => { tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); const px = Math.min(x + 12, window.innerWidth - r.width - 8); const py = Math.max(8, Math.min(y - r.height - 10, window.innerHeight - r.height - 8)); tip.style.left = px + 'px'; tip.style.top = py + 'px'; };
-    const hide = () => { tip.hidden = true; };
-    document.addEventListener('mouseover', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); });
-    document.addEventListener('mousemove', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); else hide(); });
-    document.addEventListener('mouseout', e => { if (e.target.closest('.pattern-item')) hide(); });
+// ---------- REAL pattern detection on the rendered candleData ----------
+function detectPatterns(candles) {
+    const out = [];
+    const tol = (a, b, r) => Math.abs(a - b) <= r * 0.05; // 5% of range
+    for (let i = 2; i < candles.length; i++) {
+        const c = candles[i], p = candles[i - 1], p2 = candles[i - 2];
+        const body = Math.abs(c.close - c.open), range = (c.high - c.low) || 1e-9;
+        const upper = c.high - Math.max(c.open, c.close), lower = Math.min(c.open, c.close) - c.low;
+        const pBody = Math.abs(p.close - p.open), pRange = (p.high - p.low) || 1e-9;
+        const pBull = p.close > p.open, cBull = c.close > c.open;
+        // prior trend (for hammer/hanging-man disambiguation)
+        const priorUp = candles[i - 1].close > candles[Math.max(0, i - 6)].close;
+
+        if (body / range < 0.1) out.push({ name: 'Doji', type: 'neutral', time: c.time });
+        if (lower >= 2 * body && upper <= body * 0.5 && body / range < 0.35) out.push({ name: priorUp ? 'Hanging Man' : 'Hammer', type: priorUp ? 'bearish' : 'bullish', time: c.time });
+        if (upper >= 2 * body && lower <= body * 0.5 && body / range < 0.35) out.push({ name: priorUp ? 'Shooting Star' : 'Inverted Hammer', type: priorUp ? 'bearish' : 'bullish', time: c.time });
+        if (upper / range < 0.05 && lower / range < 0.05 && body / range > 0.9) out.push({ name: 'Marubozu', type: cBull ? 'bullish' : 'bearish', time: c.time });
+
+        if (cBull && !pBull && c.open <= p.close && c.close >= p.open && body > pBody) out.push({ name: 'Bullish Engulfing', type: 'bullish', time: c.time });
+        if (!cBull && pBull && c.open >= p.close && c.close <= p.open && body > pBody) out.push({ name: 'Bearish Engulfing', type: 'bearish', time: c.time });
+        if (cBull && !pBull && c.open < p.close && c.close > (p.open + p.close) / 2 && c.close < p.open) out.push({ name: 'Piercing Line', type: 'bullish', time: c.time });
+        if (!cBull && pBull && c.open > p.close && c.close < (p.open + p.close) / 2 && c.close > p.open) out.push({ name: 'Dark Cloud Cover', type: 'bearish', time: c.time });
+
+        if (tol(c.low, p.low, range)) out.push({ name: 'Tweezer Bottom', type: 'bullish', time: c.time });
+        if (tol(c.high, p.high, range)) out.push({ name: 'Tweezer Top', type: 'bearish', time: c.time });
+
+        if (!pBull && Math.abs(p2.close - p2.open) / ((p2.high - p2.low) || 1) > 0.6 && cBull && Math.abs(c.close - c.open) / range > 0.5 && c.close > (p2.open + p2.close) / 2) out.push({ name: 'Morning Star', type: 'bullish', time: c.time });
+        if (pBull && Math.abs(p2.close - p2.open) / ((p2.high - p2.low) || 1) > 0.6 && !cBull && Math.abs(c.close - c.open) / range > 0.5 && c.close < (p2.open + p2.close) / 2) out.push({ name: 'Evening Star', type: 'bearish', time: c.time });
+
+        if (i >= 2 && cBull && pBull && p2Bull(candles, i) && c.close > p.close && p.close > p2.close) out.push({ name: 'Three White Soldiers', type: 'bullish', time: c.time });
+        if (i >= 2 && !cBull && !pBull && !p2Bull(candles, i) && c.close < p.close && p.close < p2.close) out.push({ name: 'Three Black Crows', type: 'bearish', time: c.time });
+    }
+    return out;
+}
+function p2Bull(candles, i) { return candles[i - 2].close > candles[i - 2].open; }
+
+function renderPatterns(patterns) {
+    const recent = patterns.slice(-12).reverse();
+    const fmt = t => { const d = new Date(t * 1000); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); };
+    document.getElementById('patterns-list').innerHTML = recent.length ? recent.map(p => {
+        const tip = (PATTERN_INFO[p.name] || '').replace(/"/g, '&quot;');
+        return `<div class="pattern-item" data-tip="${tip}"><span class="pattern-name">${p.name}<span class="pattern-time">${fmt(p.time)}</span></span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`;
+    }).join('') : '<p class="hint">No patterns detected in visible range.</p>';
+    // markers on chart (sorted asc by time, required by LWC)
+    const markers = patterns.map(p => ({
+        time: p.time,
+        position: p.type === 'bullish' ? 'belowBar' : 'aboveBar',
+        color: p.type === 'bullish' ? '#10b981' : p.type === 'bearish' ? '#ef4444' : '#eab308',
+        shape: p.type === 'bullish' ? 'arrowUp' : p.type === 'bearish' ? 'arrowDown' : 'circle',
+        text: ''
+    })).sort((a, b) => a.time - b.time);
+    candleSeries.setMarkers(markers);
 }
 
-// ---- Draggable Buy-Limit / Take-Profit lines ----
+function initTooltip() {
+    const tip = document.getElementById('tooltip');
+    const show = (text, x, y) => { tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.min(x + 12, window.innerWidth - r.width - 8) + 'px'; tip.style.top = Math.max(8, Math.min(y - r.height - 10, window.innerHeight - r.height - 8)) + 'px'; };
+    const hide = () => { tip.hidden = true; };
+    document.addEventListener('pointerover', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); });
+    document.addEventListener('pointermove', e => { const it = e.target.closest('.pattern-item'); if (it && it.dataset.tip) show(it.dataset.tip, e.clientX, e.clientY); else hide(); });
+    document.addEventListener('pointerout', e => { if (e.target.closest('.pattern-item')) hide(); });
+}
+
+// ---------- Draggable BL/TP via pointer capture (blocks chart pan) ----------
 function chartY(e) { const rect = document.getElementById('chart').getBoundingClientRect(); return e.clientY - rect.top; }
-function nearLine(e, line) { if (!line) return false; const coord = candleSeries.priceToCoordinate(line.price); if (coord === null) return false; return Math.abs(chartY(e) - coord) <= 6; }
+function nearLine(e, line) { if (!line) return false; const coord = candleSeries.priceToCoordinate(line.price); if (coord === null || coord === undefined) return false; return Math.abs(chartY(e) - coord) <= 8; }
 function initDrag() {
     const el = document.getElementById('chart');
-    el.addEventListener('mousedown', e => {
+    el.addEventListener('pointerdown', e => {
         if (isDrawing) return;
-        if (nearLine(e, blLine)) { dragTarget = 'bl'; e.preventDefault(); }
-        else if (nearLine(e, tpLine)) { dragTarget = 'tp'; e.preventDefault(); }
-    });
-    window.addEventListener('mousemove', e => {
-        if (!dragTarget) return;
-        const price = candleSeries.coordinateToPrice(chartY(e));
-        if (price === null) return;
-        if (dragTarget === 'bl') { blLine.applyOptions({ price }); document.getElementById('buy-limit').value = price.toFixed(2); }
-        else { tpLine.applyOptions({ price }); document.getElementById('take-profit').value = price.toFixed(2); }
-    });
-    window.addEventListener('mouseup', () => { dragTarget = null; });
+        if (nearLine(e, blLine)) { dragTarget = 'bl'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
+        else if (nearLine(e, tpLine)) { dragTarget = 'tp'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
+    }, { capture: true });
+    el.addEventListener('pointermove', e => {
+        if (dragTarget) {
+            const price = candleSeries.coordinateToPrice(chartY(e));
+            if (price !== null && price !== undefined) {
+                if (dragTarget === 'bl') { blLine.applyOptions({ price }); document.getElementById('buy-limit').value = price.toFixed(2); }
+                else { tpLine.applyOptions({ price }); document.getElementById('take-profit').value = price.toFixed(2); }
+            }
+            e.preventDefault(); e.stopPropagation();
+        } else if (!isDrawing) {
+            el.style.cursor = (nearLine(e, blLine) || nearLine(e, tpLine)) ? 'ns-resize' : '';
+        }
+    }, { capture: true });
+    const end = e => { if (dragTarget) { dragTarget = null; try { el.releasePointerCapture(e.pointerId); } catch (_) {} } };
+    el.addEventListener('pointerup', end, { capture: true });
+    el.addEventListener('pointercancel', end, { capture: true });
 }
 
 async function init() {
@@ -102,7 +161,7 @@ async function init() {
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
     wireUI(); setupDrawing(); setupSidebar(); initTooltip(); initDrag();
-    await loadCandles(); await loadPositions(); await loadOrders(); await loadPatterns();
+    await loadCandles(); await loadPositions(); await loadOrders();
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE') setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
@@ -191,6 +250,7 @@ async function loadCandles() {
         tpLine = candleSeries.createPriceLine({ price: suggestedTP, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
+        renderPatterns(detectPatterns(candleData));
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }
 
@@ -207,16 +267,6 @@ async function loadOrders() {
         <div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div>
         <div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div>
         <button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join(''); } catch (e) { console.error(e); }
-}
-
-async function loadPatterns() {
-    try {
-        const patterns = await (await fetch('/api/patterns')).json();
-        document.getElementById('patterns-list').innerHTML = patterns.map(p => {
-            const tip = (PATTERN_INFO[p.name] || '').replace(/"/g, '&quot;');
-            return `<div class="pattern-item" data-tip="${tip}"><span class="pattern-name">${p.name}</span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`;
-        }).join('');
-    } catch (e) { console.error(e); }
 }
 
 window.focusTrade = function(ticket) { setMode('focus'); setStatus('Focus Mode: Trade #' + ticket, false); };

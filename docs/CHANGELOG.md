@@ -1,15 +1,18 @@
 # Changelog
 
-## [0.9.0] - 2026-11-26
+## [0.10.0] - 2026-11-26
 ### Added
-- Draggable Buy-Limit & Take-Profit lines on the chart with live sidebar sync + 'Reset Lines' button.
-- Robust JS tooltip system for pattern explanations (no clipping).
-- Integrated user logo.png + favicon.ico with idempotent ImageMagick trim+center (tries convert then magick).
+- REAL candlestick pattern detection computed from the rendered candleData (16 rules), with chart markers proving list<->chart consistency.
+- Trend-context disambiguation (Hammer vs Hanging Man, Inverted Hammer vs Shooting Star).
 ### Fixed
-- Pattern tooltip text was cut off by panel scroll (replaced CSS ::after with position:fixed JS tooltip).
-- Button label corrected to 'Place Order & Monitor'.
-### Notes
-- Roadmap: mode-switch + News-Scan + real MT4 data moved to v0.10.0.
+- Buy-Limit/TP drag now works via pointer-capture in the capture phase (previously the chart's own pan handler swallowed the drag).
+- Logo/icon now FILL the canvas (trim + resize^ + extent) and logo box enlarged; previously undersized.
+- Removed fake hardcoded /api/patterns endpoint.
+
+## [0.9.0]
+### Added
+- Draggable BL/TP (broken), JS tooltip, logo centering. ### Fixed
+- Tooltip clipping; label.
 
 ## [0.8.0]
 ### Fixed

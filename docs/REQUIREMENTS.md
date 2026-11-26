@@ -53,3 +53,13 @@ Each detected pattern shows a hover tooltip with its meaning.
 
 ## Roadmap Correction
 - Mode-switch (Semi vs Fully Autonomous) + News-Scan (both modes, 2 concurrent ND100/XAUUSD scans) + real MT4 multi-TF data = v0.10.0.
+
+
+## Pattern Analysis (v0.10.0)
+- Patterns are DETECTED from the actual rendered candle data (no hardcoded list).
+- 16 rules implemented; trend-context disambiguates Hammer vs Hanging Man, etc.
+- Detections shown as chart markers + sidebar list with hover explanation.
+- NOTE: shape-only detection on synthetic data may differ from live market once real MT4 candles are wired (v0.11.0).
+
+## Roadmap Correction
+- v0.11.0: mode-switch (Semi vs Fully Autonomous) + News-Scan (both modes, 2 concurrent ND100/XAUUSD) + Telegram inline buttons (Execute/Leave It + confirm) + real MT4 multi-TF data.
