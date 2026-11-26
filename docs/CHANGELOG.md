@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.5] - 2026-11-26
+### Fixed
+- Rebuilt Docker after VERSION file update to ensure container has correct version.
+
+# Changelog
+
 ## [0.10.4] - 2026-11-26
 ### Fixed
 - Logo reduced to 70% of its 48px box (~34px rendered) — no longer oversized.
