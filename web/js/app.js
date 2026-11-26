@@ -8,7 +8,9 @@ let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
 let suggestedBL = 15280, suggestedTP = 15440;
+let blPrice = 15280, tpPrice = 15440;   // STATE prices (price-line object has no .price)
 let dragTarget = null;
+const GRAB_PX = 10;
 
 const PATTERN_INFO = {
     'Doji': 'Open and close nearly equal - market indecision.',
@@ -61,35 +63,28 @@ function snapPrice(c, clickPrice, mode) {
     return Math.abs(clickPrice - primary) < Math.abs(clickPrice - secondary) ? primary : secondary;
 }
 
-// ---------- REAL pattern detection on the rendered candleData ----------
 function detectPatterns(candles) {
     const out = [];
-    const tol = (a, b, r) => Math.abs(a - b) <= r * 0.05; // 5% of range
+    const tol = (a, b, r) => Math.abs(a - b) <= r * 0.05;
     for (let i = 2; i < candles.length; i++) {
         const c = candles[i], p = candles[i - 1], p2 = candles[i - 2];
         const body = Math.abs(c.close - c.open), range = (c.high - c.low) || 1e-9;
         const upper = c.high - Math.max(c.open, c.close), lower = Math.min(c.open, c.close) - c.low;
         const pBody = Math.abs(p.close - p.open), pRange = (p.high - p.low) || 1e-9;
         const pBull = p.close > p.open, cBull = c.close > c.open;
-        // prior trend (for hammer/hanging-man disambiguation)
         const priorUp = candles[i - 1].close > candles[Math.max(0, i - 6)].close;
-
         if (body / range < 0.1) out.push({ name: 'Doji', type: 'neutral', time: c.time });
         if (lower >= 2 * body && upper <= body * 0.5 && body / range < 0.35) out.push({ name: priorUp ? 'Hanging Man' : 'Hammer', type: priorUp ? 'bearish' : 'bullish', time: c.time });
         if (upper >= 2 * body && lower <= body * 0.5 && body / range < 0.35) out.push({ name: priorUp ? 'Shooting Star' : 'Inverted Hammer', type: priorUp ? 'bearish' : 'bullish', time: c.time });
         if (upper / range < 0.05 && lower / range < 0.05 && body / range > 0.9) out.push({ name: 'Marubozu', type: cBull ? 'bullish' : 'bearish', time: c.time });
-
         if (cBull && !pBull && c.open <= p.close && c.close >= p.open && body > pBody) out.push({ name: 'Bullish Engulfing', type: 'bullish', time: c.time });
         if (!cBull && pBull && c.open >= p.close && c.close <= p.open && body > pBody) out.push({ name: 'Bearish Engulfing', type: 'bearish', time: c.time });
         if (cBull && !pBull && c.open < p.close && c.close > (p.open + p.close) / 2 && c.close < p.open) out.push({ name: 'Piercing Line', type: 'bullish', time: c.time });
         if (!cBull && pBull && c.open > p.close && c.close < (p.open + p.close) / 2 && c.close > p.open) out.push({ name: 'Dark Cloud Cover', type: 'bearish', time: c.time });
-
         if (tol(c.low, p.low, range)) out.push({ name: 'Tweezer Bottom', type: 'bullish', time: c.time });
         if (tol(c.high, p.high, range)) out.push({ name: 'Tweezer Top', type: 'bearish', time: c.time });
-
         if (!pBull && Math.abs(p2.close - p2.open) / ((p2.high - p2.low) || 1) > 0.6 && cBull && Math.abs(c.close - c.open) / range > 0.5 && c.close > (p2.open + p2.close) / 2) out.push({ name: 'Morning Star', type: 'bullish', time: c.time });
         if (pBull && Math.abs(p2.close - p2.open) / ((p2.high - p2.low) || 1) > 0.6 && !cBull && Math.abs(c.close - c.open) / range > 0.5 && c.close < (p2.open + p2.close) / 2) out.push({ name: 'Evening Star', type: 'bearish', time: c.time });
-
         if (i >= 2 && cBull && pBull && p2Bull(candles, i) && c.close > p.close && p.close > p2.close) out.push({ name: 'Three White Soldiers', type: 'bullish', time: c.time });
         if (i >= 2 && !cBull && !pBull && !p2Bull(candles, i) && c.close < p.close && p.close < p2.close) out.push({ name: 'Three Black Crows', type: 'bearish', time: c.time });
     }
@@ -104,7 +99,6 @@ function renderPatterns(patterns) {
         const tip = (PATTERN_INFO[p.name] || '').replace(/"/g, '&quot;');
         return `<div class="pattern-item" data-tip="${tip}"><span class="pattern-name">${p.name}<span class="pattern-time">${fmt(p.time)}</span></span><span class="pattern-type ${p.type}">${p.type.toUpperCase()}</span></div>`;
     }).join('') : '<p class="hint">No patterns detected in visible range.</p>';
-    // markers on chart (sorted asc by time, required by LWC)
     const markers = patterns.map(p => ({
         time: p.time,
         position: p.type === 'bullish' ? 'belowBar' : 'aboveBar',
@@ -124,26 +118,30 @@ function initTooltip() {
     document.addEventListener('pointerout', e => { if (e.target.closest('.pattern-item')) hide(); });
 }
 
-// ---------- Draggable BL/TP via pointer capture (blocks chart pan) ----------
+// ---------- Draggable BL/TP via STATE prices + pointer capture ----------
 function chartY(e) { const rect = document.getElementById('chart').getBoundingClientRect(); return e.clientY - rect.top; }
-function nearLine(e, line) { if (!line) return false; const coord = candleSeries.priceToCoordinate(line.price); if (coord === null || coord === undefined) return false; return Math.abs(chartY(e) - coord) <= 8; }
+function nearLineY(e, price) {
+    const coord = candleSeries.priceToCoordinate(price);
+    if (coord === null || coord === undefined) return false;
+    return Math.abs(chartY(e) - coord) <= GRAB_PX;
+}
 function initDrag() {
     const el = document.getElementById('chart');
     el.addEventListener('pointerdown', e => {
         if (isDrawing) return;
-        if (nearLine(e, blLine)) { dragTarget = 'bl'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
-        else if (nearLine(e, tpLine)) { dragTarget = 'tp'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
+        if (nearLineY(e, blPrice)) { dragTarget = 'bl'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
+        else if (nearLineY(e, tpPrice)) { dragTarget = 'tp'; el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); }
     }, { capture: true });
     el.addEventListener('pointermove', e => {
         if (dragTarget) {
             const price = candleSeries.coordinateToPrice(chartY(e));
             if (price !== null && price !== undefined) {
-                if (dragTarget === 'bl') { blLine.applyOptions({ price }); document.getElementById('buy-limit').value = price.toFixed(2); }
-                else { tpLine.applyOptions({ price }); document.getElementById('take-profit').value = price.toFixed(2); }
+                if (dragTarget === 'bl') { blPrice = price; blLine.applyOptions({ price }); document.getElementById('buy-limit').value = price.toFixed(2); }
+                else { tpPrice = price; tpLine.applyOptions({ price }); document.getElementById('take-profit').value = price.toFixed(2); }
             }
             e.preventDefault(); e.stopPropagation();
         } else if (!isDrawing) {
-            el.style.cursor = (nearLine(e, blLine) || nearLine(e, tpLine)) ? 'ns-resize' : '';
+            el.style.cursor = (nearLineY(e, blPrice) || nearLineY(e, tpPrice)) ? 'ns-resize' : '';
         }
     }, { capture: true });
     const end = e => { if (dragTarget) { dragTarget = null; try { el.releasePointerCapture(e.pointerId); } catch (_) {} } };
@@ -209,10 +207,11 @@ function updateTrendSeries(type) {
 
 function wireUI() {
     const bl = document.getElementById('buy-limit'), tp = document.getElementById('take-profit'), res = document.getElementById('resistance');
-    if (bl) bl.addEventListener('input', e => { if (blLine) blLine.applyOptions({ price: parseFloat(e.target.value) }); });
-    if (tp) tp.addEventListener('input', e => { if (tpLine) tpLine.applyOptions({ price: parseFloat(e.target.value) }); });
+    if (bl) bl.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { blPrice = v; if (blLine) blLine.applyOptions({ price: v }); } });
+    if (tp) tp.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { tpPrice = v; if (tpLine) tpLine.applyOptions({ price: v }); } });
     if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
     document.getElementById('reset-lines').addEventListener('click', () => {
+        blPrice = suggestedBL; tpPrice = suggestedTP;
         if (blLine) blLine.applyOptions({ price: suggestedBL });
         if (tpLine) tpLine.applyOptions({ price: suggestedTP });
         document.getElementById('buy-limit').value = suggestedBL.toFixed(2);
@@ -244,6 +243,7 @@ async function loadCandles() {
         chart.timeScale().fitContent();
         suggestedBL = parseFloat(document.getElementById('buy-limit').value) || 15280;
         suggestedTP = parseFloat(document.getElementById('take-profit').value) || 15440;
+        blPrice = suggestedBL; tpPrice = suggestedTP;
         const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
         const supPrice = suggestedBL - 100;
         blLine = candleSeries.createPriceLine({ price: suggestedBL, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });

@@ -1,13 +1,15 @@
 # Changelog
 
-## [0.10.0] - 2026-11-26
-### Added
-- REAL candlestick pattern detection computed from the rendered candleData (16 rules), with chart markers proving list<->chart consistency.
-- Trend-context disambiguation (Hammer vs Hanging Man, Inverted Hammer vs Shooting Star).
+## [0.10.1] - 2026-11-26
 ### Fixed
-- Buy-Limit/TP drag now works via pointer-capture in the capture phase (previously the chart's own pan handler swallowed the drag).
-- Logo/icon now FILL the canvas (trim + resize^ + extent) and logo box enlarged; previously undersized.
-- Removed fake hardcoded /api/patterns endpoint.
+- Buy-Limit/TP drag never armed: hit-test used `line.price`, which a Lightweight-Charts price-line object does NOT expose (only `options().price`). Now hit-tests against tracked STATE prices (`blPrice`/`tpPrice`) with a 10px grab band; sidebar inputs also sync state.
+- Logo slightly oversized: scaled to 88% of its box.
+- Favicon too small: re-cropped to fill a 128x128 square (bigger/crisper in tab).
+
+## [0.10.0]
+### Added
+- Real pattern detection + markers. ### Fixed
+- Drag (pointer capture, still broken); logo fill.
 
 ## [0.9.0]
 ### Added
