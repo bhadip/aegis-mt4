@@ -1,10 +1,8 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.14.1    |
-//|        File-transport IPC, per-account names, multi-TF, tz       |
+//|                                  Aegis Trading System v0.14.2    |
 //+------------------------------------------------------------------+
 #property strict
-input string InpAccountId    = "";   // Leave empty to use AccountLogin()
 input int    InpStatePushMs  = 1000;
 input int    InpCandlePushMs = 10000;
 input int    InpPollMs       = 500;
@@ -14,9 +12,9 @@ int StateC=0, CandleC=0;
 string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 
 int OnInit(){
-    RealAccountId = (InpAccountId == "") ? IntegerToString(AccountLogin()) : InpAccountId;
+    RealAccountId = IntegerToString(AccountLogin());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.14.1] Init. Account=",RealAccountId," Symbol=",Symbol());
+    Print("[AegisMT4 v0.14.2] Init. Account=",RealAccountId," Symbol=",Symbol());
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }

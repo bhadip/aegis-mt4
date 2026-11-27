@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.2] - 2026-11-27
+### Fixed
+- Removed `InpAccountId` from EA inputs. EA now always uses `AccountLogin()` automatically.
+- Calmed header status message: 'No data for .ND- M1' instead of 'EA NOT CONNECTED'.
+- Guaranteed EA copy to UAT path via subprocess.
+
+# Changelog
+
 ## [0.14.1] - 2026-11-27
 ### Fixed
 - Removed redundant red banner (header status text is sufficient).

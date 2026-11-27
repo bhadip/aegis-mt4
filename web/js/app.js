@@ -244,7 +244,7 @@ async function loadCandles() {
             if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
             if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
             if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
-            setStatus('⚠ EA NOT CONNECTED — no live data for ' + currentAccountId + ' ' + symbol + ' ' + tf, true);
+            setStatus('No data for ' + symbol + ' ' + tf + ' (Account ' + currentAccountId + ')', true);
             return;
         }
         candleData = data.candles.map(c => ({ ...c, time: c.time - serverOffset }));
