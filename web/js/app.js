@@ -1,7 +1,7 @@
 
 let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
-let highTrendSeries = null, lowTrendSeries = null;
-let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ec4899', highTrend: '#f97316', lowTrend: '#14b8a6' };
+let highTrendSeries = null, lowTrendSeries = null, currentPriceLine = null;
+let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ec4899', highTrend: '#f97316', lowTrend: '#14b8a6', currentPrice: '#10b981' };
 let chartMode = 'overview';
 let tradingMode = 'semi';
 let currentAccountId = '502563413';
@@ -14,6 +14,9 @@ let blPrice = 15280, tpPrice = 15440;
 let dragTarget = null;
 const GRAB_PX = 10;
 let currentSuggestion = null;
+let currentSymbol = '.ND-';
+let currentTF = 'H1';
+let initialLoad = true;
 
 const PATTERN_INFO = {
     'Doji':'Open and close nearly equal - market indecision.','Hammer':'Long lower wick, small body after a downtrend - bullish reversal.',
@@ -113,6 +116,7 @@ async function init() {
         candleSeries = chart.addCandlestickSeries({ upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444' });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
+        currentPriceLine = candleSeries.createPriceLine({ price: 0, color: colors.currentPrice, lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Current' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
     
     const accInput = document.getElementById('account-id-input');
@@ -124,7 +128,7 @@ async function init() {
     wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupEAConfig(); initTooltip(); initDrag();
     await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
     pollSuggestion(); setInterval(pollSuggestion, 5000);
-    setInterval(loadCandles, 5000); // Auto-poll every 5s
+    setInterval(loadCandles, 5000);
     setInterval(loadGates, 5000);
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
@@ -244,8 +248,8 @@ function wireUI() {
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    document.getElementById('symbol-select').addEventListener('change', loadCandles);
-    document.getElementById('tf-select').addEventListener('change', loadCandles);
+    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; initialLoad = true; loadCandles(); });
+    document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
     document.getElementById('place-order').addEventListener('click', placeOrder);
@@ -254,10 +258,12 @@ function wireUI() {
 async function loadCandles() {
     const symbol = document.getElementById('symbol-select').value;
     const tf = document.getElementById('tf-select').value;
+    currentSymbol = symbol;
+    currentTF = tf;
     try {
         const data = await (await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=' + tf + '&accountId=' + currentAccountId)).json();
         const noDataBanner = document.getElementById('no-data-banner');
-        if (data.source === 'none' || data.candles.length === 0) {
+        if (!data.candles || data.candles.length === 0) {
             noDataBanner.hidden = false;
             setStatus('⚠ EA NOT CONNECTED — no live data for ' + symbol + ' ' + tf, true);
             return;
@@ -270,7 +276,11 @@ async function loadCandles() {
         if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
         if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
         candleSeries.setData(data.candles);
-        chart.timeScale().fitContent();
+        // Only fitContent on initial load or symbol/TF change, not on every poll
+        if (initialLoad) {
+            chart.timeScale().fitContent();
+            initialLoad = false;
+        }
         suggestedBL = parseFloat(document.getElementById('buy-limit').value) || 15280;
         suggestedTP = parseFloat(document.getElementById('take-profit').value) || 15440;
         blPrice = suggestedBL; tpPrice = suggestedTP;
@@ -281,7 +291,12 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
-        setStatus('✅ Live MT4 candles [' + symbol + ' ' + tf + ']');
+        // Update current price line
+        const lastCandle = candleData[candleData.length - 1];
+        if (currentPriceLine) {
+            currentPriceLine.applyOptions({ price: lastCandle.close });
+        }
+        setStatus('✅ Live MT4 candles [' + symbol + ' ' + tf + ']'); document.getElementById('current-symbol').textContent = '[' + symbol + ' ' + tf + ']';
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }
 

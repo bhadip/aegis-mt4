@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.6] - 2026-11-27
+### Fixed
+- Banner now clears when candles arrive (checks candles.length > 0, not source).
+- Zoom no longer resets on poll (fitContent only on initial load/symbol change).
+- Added live current price line (green dashed, updates with last candle close).
+- Added symbol/TF indicator in header so you know which chart you're viewing.
+- Note: BL/TP/Support/Resistance lines are symbol-agnostic; adjust manually when switching symbols.
+
+# Changelog
+
 ## [0.12.5] - 2011-11-27
 ### Fixed
 - Candles reader now accepts the bare-array JSON the EA writes (was expecting a wrapped {candles:[...]} object, causing /api/candles to return source:'none' even though candles_*.json files existed). Positions/orders were unaffected because mergeFiles already checks Array.isArray directly.
