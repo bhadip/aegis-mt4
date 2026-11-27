@@ -165,7 +165,7 @@ async function loadSymbols() {
         const select = document.getElementById('symbol-select');
         if (!select) return;
         const prev = select.value || currentSymbol;
-        select.innerHTML = (syms.length ? syms : ['.ND-']).map(s => `<option value="${s}">${formatSymbol(s)}</option>`).join('');
+        select.innerHTML = (syms.length ? syms : ['.ND-']).map(s => `<option value="${s}" title="${s}">${formatSymbol(s)}</option>`).join('');
         currentSymbol = syms.includes(prev) ? prev : (syms[0] || '.ND-');
         select.value = currentSymbol;
     } catch (e) { console.error(e); }
@@ -265,7 +265,7 @@ async function loadCandles() {
             if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
             if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
             if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
-            setStatus('No data for ' + formatSymbol(symbol || currentSymbol) + ' ' + tf + ' (Account ' + currentAccountId + ')', true);
+            setStatus('No data for ' + tf + ' timeframe', true);
             return;
         }
         candleData = data.candles.map(c => ({ ...c, time: c.time - serverOffset }));
@@ -286,8 +286,8 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
-        setStatus('✅ Live MT4 candles [' + formatSymbol(symbol || currentSymbol) + ' ' + tf + ']');
-        document.getElementById('current-symbol').textContent = '[' + formatSymbol(symbol || currentSymbol) + ' ' + tf + ']';
+        setStatus('✅ Live MT4 candles [' + tf + ']');
+        document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + formatSymbol(symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
 async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }

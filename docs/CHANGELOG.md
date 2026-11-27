@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.1] - 2026-11-28
+### Fixed
+- Created all 5 MT4 instance Files folders with correct permissions (fixes err=5004).
+- Changed 'MT4 Account ID' label to 'MT4 Instance'.
+- Moved account ID to header: 'Account 3535482 | [ND100 M30]'.
+- Removed redundant symbol from status bar (now only shows timeframe).
+- Added tooltip on symbol dropdown showing original symbol (.ND-, XAUUSD).
+### Notes
+- Pattern analysis runs every 5s on each poll, not on candle close.
+
+# Changelog
+
 ## [0.15.0] - 2026-11-27
 ### Added
 - Multi-instance architecture: bridge scans 5 subdirs (default/uat/ct/fct/pct) for EA files.
