@@ -68,6 +68,7 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
+app.get('/api/debug/files', (req,res)=> res.json(listFiles()));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/accounts', (req, res) => { const a=discoverAccounts(); res.json(Array.from(a.entries()).map(([id,connected])=>({id,connected}))); });
 app.get('/api/symbols', (req, res) => { const {accountId}=req.query; res.json(accountId?symbolsFor(accountId):[]); });

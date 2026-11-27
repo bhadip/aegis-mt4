@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.5] - 2026-11-27
+### Fixed
+- Symbol dropdown now always populates on first paint (previously skipped when localStorage account === current, leaving it empty -> 'Unknown').
+- formatSymbol('') now shows '—' instead of 'Unknown'.
+- Added /api/debug/files to list live EA filenames for troubleshooting.
+
+# Changelog
+
 ## [0.14.4] - 2026-11-27
 ### Fixed
 - Added `formatSymbol()` helper: '.ND-' → 'ND100', 'XAUUSD' → 'Gold', removes leading dots.

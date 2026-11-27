@@ -25,7 +25,7 @@ const PATTERN_INFO = {
 };
 
 function formatSymbol(sym) {
-    if (!sym) return 'Unknown';
+    if (!sym) return '\u2014';
     if (sym === '.ND-') return 'ND100';
     if (sym === 'XAUUSD') return 'Gold';
     return sym.replace(/^\./, ''); // Remove leading dot
@@ -146,7 +146,10 @@ async function loadAccounts() {
         const last = localStorage.getItem('lastAccountId');
         const chosen = accounts.find(a => a.id === prev) ? prev : (accounts.find(a => a.id === last) ? last : (accounts.find(a => a.connected) || accounts[0]).id);
         select.value = chosen;
-        if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); }
+        currentAccountId = chosen;
+        await loadSymbols();
+        initialLoad = true;
+        await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
     } catch (e) { console.error(e); }
 }
 async function loadSymbols() {
