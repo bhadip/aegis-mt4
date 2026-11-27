@@ -116,7 +116,7 @@ async function init() {
         candleSeries = chart.addCandlestickSeries({ upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444' });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
-        currentPriceLine = candleSeries.createPriceLine({ price: 0, color: colors.currentPrice, lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Current' });
+        
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
     
     const accInput = document.getElementById('account-id-input');
@@ -213,6 +213,17 @@ async function loadGates() {
 
 function pollSuggestion() { fetch('/api/suggestion/latest').then(r => r.json()).then(s => { const banner = document.getElementById('suggestion-banner'); if (s) { currentSuggestion = s; document.getElementById('suggestion-text').textContent = s.text; banner.hidden = false; } else { banner.hidden = true; currentSuggestion = null; } }).catch(() => {}); }
 
+
+window.executeSuggestion = function() {
+    if (!currentSuggestion) return;
+    fetch('/api/suggestion/' + currentSuggestion.id + '/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId }) })
+    .then(r => r.json()).then(() => { alert('Executed: action queued to MT4.'); document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
+};
+window.dismissSuggestion = function() {
+    if (!currentSuggestion) return;
+    fetch('/api/suggestion/' + currentSuggestion.id + '/dismiss', { method: 'POST' })
+    .then(() => { document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
+};
 document.addEventListener('click', e => { 
     const execBtn = e.target.closest('#sugg-execute');
     const leaveBtn = e.target.closest('#sugg-leave');
@@ -291,11 +302,7 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
-        // Update current price line
-        const lastCandle = candleData[candleData.length - 1];
-        if (currentPriceLine) {
-            currentPriceLine.applyOptions({ price: lastCandle.close });
-        }
+
         setStatus('✅ Live MT4 candles [' + symbol + ' ' + tf + ']'); document.getElementById('current-symbol').textContent = '[' + symbol + ' ' + tf + ']';
     } catch (e) { setStatus('Candle load failed: ' + e.message, true); console.error(e); }
 }

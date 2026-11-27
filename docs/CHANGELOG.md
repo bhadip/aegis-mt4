@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.7] - 2026-11-27
+### Fixed
+- Bridge now handles both array-format (`[...]`) and object-format (`{candles:[...]}`) candle files from EA.
+- Removed redundant 'Current' price line (TradingView already shows last price on right axis).
+- Added all timeframes to dropdown: M1, M5, M15, M30, H1, H4, D1, W1, MN.
+- Fixed Execute/Skip buttons: added direct onclick handlers (no longer silent).
+- Renamed 'Leave It' to 'Skip' (more intuitive).
+- Poll frequency: 5s for candles/gates/suggestions (safe for all TFs, minimal server load).
+
+# Changelog
+
 ## [0.12.6] - 2026-11-27
 ### Fixed
 - Banner now clears when candles arrive (checks candles.length > 0, not source).
