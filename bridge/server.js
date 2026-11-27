@@ -31,20 +31,22 @@ function listFiles(){ try { return fs.readdirSync(EA_DIR).filter(f=>f.endsWith('
 
 function discoverAccounts(){
   const out = new Map();
+  const STALE_MS = 5 * 60 * 1000; // 5 minutes
   for(const f of listFiles()){
     const m = f.match(/^state_(\d+)\.json$/);
-    if(m) out.set(m[1], fileAge(f) < 30000);
+    if(m) out.set(m[1], fileAge(f) < STALE_MS);
   }
-  // also accounts seen in candles/positions even if state missing
   for(const f of listFiles()){
     const m = f.match(/^(?:candles|positions|orders)_(\d+)_/);
-    if(m && !out.has(m[1])) out.set(m[1], false);
+    if(m && !out.has(m[1])) out.set(m[1], fileAge(f) < STALE_MS);
   }
   return out;
 }
 function symbolsFor(acct){
   const syms = new Set();
+  const STALE_MS = 5 * 60 * 1000;
   for(const f of listFiles()){
+    if(fileAge(f) > STALE_MS) continue;
     const m = f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$'));
     if(m) syms.add(m[1]);
     const p = f.match(new RegExp('^positions_'+acct+'_(.+)\\.json$'));

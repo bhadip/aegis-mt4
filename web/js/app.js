@@ -233,7 +233,6 @@ async function loadCandles() {
     const tf = document.getElementById('tf-select').value;
     currentSymbol = symbol; currentTF = tf;
     const mySeq = ++loadSeq;
-    const noDataBanner = document.getElementById('no-data-banner');
     try {
         const data = await (await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=' + tf + '&accountId=' + currentAccountId)).json();
         if (mySeq !== loadSeq) return;
@@ -245,11 +244,9 @@ async function loadCandles() {
             if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
             if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
             if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
-            noDataBanner.hidden = false;
             setStatus('⚠ EA NOT CONNECTED — no live data for ' + currentAccountId + ' ' + symbol + ' ' + tf, true);
             return;
         }
-        noDataBanner.hidden = true;
         candleData = data.candles.map(c => ({ ...c, time: c.time - serverOffset }));
         if (candleData.length >= 2) barInterval = candleData[1].time - candleData[0].time;
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }

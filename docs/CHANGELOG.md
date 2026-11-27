@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1] - 2026-11-27
+### Fixed
+- Removed redundant red banner (header status text is sufficient).
+- EA now auto-detects account via AccountLogin() (InpAccountId is optional override).
+- Bridge filters accounts/symbols by file age (5 min threshold) — stale files ignored.
+
+# Changelog
+
 ## [0.14.0] - 2026-11-27
 ### Added
 - Per-account file transport (state_<acct>.json, candles_<acct>_<sym>_<tf>.json, command_<acct>.json, …) — fixes cross-account file clobbering when multiple EAs share the Files dir.

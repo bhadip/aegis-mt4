@@ -1,18 +1,24 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.14.0    |
+//|                                  Aegis Trading System v0.14.1    |
 //|        File-transport IPC, per-account names, multi-TF, tz       |
 //+------------------------------------------------------------------+
 #property strict
-input string InpAccountId    = "502563413";
+input string InpAccountId    = "";   // Leave empty to use AccountLogin()
 input int    InpStatePushMs  = 1000;
 input int    InpCandlePushMs = 10000;
 input int    InpPollMs       = 500;
 
+string RealAccountId;
 int StateC=0, CandleC=0;
 string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 
-int OnInit(){ EventSetMillisecondTimer((uint)InpPollMs); Print("[AegisMT4 v0.14.0] Init. Account=",InpAccountId," Symbol=",Symbol()); return(INIT_SUCCEEDED); }
+int OnInit(){
+    RealAccountId = (InpAccountId == "") ? IntegerToString(AccountLogin()) : InpAccountId;
+    EventSetMillisecondTimer((uint)InpPollMs);
+    Print("[AegisMT4 v0.14.1] Init. Account=",RealAccountId," Symbol=",Symbol());
+    return(INIT_SUCCEEDED);
+}
 void OnDeinit(const int r){ EventKillTimer(); }
 
 void WriteAtomic(string fname, string content){
@@ -40,7 +46,7 @@ void OnTimer(){
 void PushAllTFs(string symbol){ int total=0; for(int i=0;i<9;i++) total+=PushCandles(symbol,TFs[i],300); if(total>0) Print("[AegisMT4] Wrote all TFs for ",symbol," (",total," bars)"); }
 
 void HandleCommand(){
-    string f = "command_"+InpAccountId+".json";
+    string f = "command_"+RealAccountId+".json";
     string c = ReadFile(f); if(c=="") return;
     string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
     if(action=="OPEN"){
@@ -50,13 +56,13 @@ void HandleCommand(){
         double price=(type=="BUY")?MarketInfo(symbol,MODE_ASK):MarketInfo(symbol,MODE_BID);
         int ticket=OrderSend(symbol,cmd,lots,NormalizeDouble(price,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
         int err=GetLastError();
-        WriteAtomic("command_result_"+InpAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
+        WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
         Print("[AegisMT4] OPEN ticket=",ticket," err=",err);
     }
     FileDelete(f,0);
 }
 void HandleCandleReq(){
-    string f="candlereq_"+InpAccountId+".json"; string r=ReadFile(f); if(r=="") return;
+    string f="candlereq_"+RealAccountId+".json"; string r=ReadFile(f); if(r=="") return;
     PushCandles(ExtractJsonString(r,"symbol"),ExtractJsonString(r,"tf"),300);
     FileDelete(f,0);
 }
@@ -74,18 +80,18 @@ int PushCandles(string symbol, string tf, int count){
         got++;
     }
     arr+="]";
-    if(got>0) WriteAtomic("candles_"+InpAccountId+"_"+symbol+"_"+tf+".json", arr);
+    if(got>0) WriteAtomic("candles_"+RealAccountId+"_"+symbol+"_"+tf+".json", arr);
     return got;
 }
 
 void WriteState(){
     double ml=AccountMargin()>0?AccountEquity()/AccountMargin()*100.0:100000.0;
-    long off=(long)(TimeCurrent()-TimeGMT());   // broker server offset vs UTC (secs)
-    string s="{\"accountId\":\""+InpAccountId+"\",\"balance\":"+DoubleToString(AccountBalance(),2)+
+    long off=(long)(TimeCurrent()-TimeGMT());
+    string s="{\"accountId\":\""+RealAccountId+"\",\"balance\":"+DoubleToString(AccountBalance(),2)+
              ",\"equity\":"+DoubleToString(AccountEquity(),2)+",\"margin\":"+DoubleToString(AccountMargin(),2)+
              ",\"marginLevel\":"+DoubleToString(ml,2)+",\"openOrders\":"+IntegerToString(OrdersTotal())+
              ",\"serverOffset\":"+IntegerToString(off)+"}";
-    WriteAtomic("state_"+InpAccountId+".json", s);
+    WriteAtomic("state_"+RealAccountId+".json", s);
 }
 void WritePositions(){
     string p="["; bool first=true;
@@ -103,7 +109,7 @@ void WritePositions(){
                ",\"profit\":"+DoubleToString(prof,2)+"}";
         }
     }
-    p+="]"; WriteAtomic("positions_"+InpAccountId+"_"+Symbol()+".json", p);
+    p+="]"; WriteAtomic("positions_"+RealAccountId+"_"+Symbol()+".json", p);
 }
 void WriteOrders(){
     string o="["; bool first=true;
@@ -120,7 +126,7 @@ void WriteOrders(){
                ",\"tp\":"+DoubleToString(OrderTakeProfit(),Digits())+"}";
         }
     }
-    o+="]"; WriteAtomic("orders_"+InpAccountId+"_"+Symbol()+".json", o);
+    o+="]"; WriteAtomic("orders_"+RealAccountId+"_"+Symbol()+".json", o);
 }
 
 int TfToPeriod(string tf){
