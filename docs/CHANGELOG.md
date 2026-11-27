@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0] - 2026-11-27
+### Added
+- EA now writes ALL timeframes (M1,M5,M15,M30,H1,H4,D1,W1,MN) for its symbol every 10s, so any TF in the dropdown resolves to real data for an attached symbol.
+- Race guard (loadSeq) so concurrent polls cannot leave banner + green status both visible.
+- Chart now fully clears (candles + all price lines) when a selected symbol/TF has no data.
+- Crosshair price overlay: bold green floating label follows cursor (coordinateToPrice), much more readable than the axis label.
+### Notes
+- Roadmap: real gates() math + Telegram margin alerts + symbol-aware line values moved to v0.14.0.
+- Multi-TF writing adds ~9 small file writes per symbol per 10s (negligible I/O).
+
+# Changelog
+
 ## [0.12.8] - 2026-11-27
 ### Fixed
 - Chart now clears when no data arrives (prevents stale candles from showing with banner).

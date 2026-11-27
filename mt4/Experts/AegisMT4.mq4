@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.12.4    |
-//|                    File-transport IPC (atomic rename), no HTTP   |
+//|                                  Aegis Trading System v0.13.0    |
+//|          File-transport IPC, writes ALL timeframes for symbol    |
 //+------------------------------------------------------------------+
 #property strict
 input string InpAccountId    = "502563413";
@@ -10,8 +10,9 @@ input int    InpCandlePushMs = 10000;
 input int    InpPollMs       = 500;
 
 int StateC=0, CandleC=0;
+string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 
-int OnInit(){ EventSetMillisecondTimer((uint)InpPollMs); Print("[AegisMT4 v0.12.4] Init (file transport). Account=",InpAccountId); return(INIT_SUCCEEDED); }
+int OnInit(){ EventSetMillisecondTimer((uint)InpPollMs); Print("[AegisMT4 v0.13.0] Init (file transport, multi-TF). Account=",InpAccountId," Symbol=",Symbol()); return(INIT_SUCCEEDED); }
 void OnDeinit(const int r){ EventKillTimer(); }
 
 void WriteAtomic(string fname, string content){
@@ -34,7 +35,16 @@ void OnTimer(){
     HandleCommand();
     HandleCandleReq();
     if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); StateC=0; }
-    if(CandleC>=InpCandlePushMs){ PushCandles(Symbol(), PeriodToString(Period()), 300); CandleC=0; }
+    if(CandleC>=InpCandlePushMs){ PushAllTFs(Symbol()); CandleC=0; }
+}
+
+void PushAllTFs(string symbol){
+    int total=0;
+    for(int i=0;i<9;i++){
+        int got = PushCandles(symbol, TFs[i], 300);
+        total+=got;
+    }
+    if(total>0) Print("[AegisMT4] Wrote all TFs for ",symbol," (",total," bars)");
 }
 
 void HandleCommand(){
@@ -62,7 +72,7 @@ void HandleCandleReq(){
     FileDelete("candlereq.json",0);
 }
 
-void PushCandles(string symbol, string tf, int count){
+int PushCandles(string symbol, string tf, int count){
     int period=TfToPeriod(tf); string arr="["; int got=0;
     for(int shift=count-1; shift>=0; shift--){
         datetime t=iTime(symbol,period,shift); if(t==0) continue;
@@ -75,8 +85,8 @@ void PushCandles(string symbol, string tf, int count){
         got++;
     }
     arr+="]";
-    WriteAtomic("candles_"+symbol+"_"+tf+".json", arr);
-    if(got>0) Print("[AegisMT4] Wrote ",got," candles ",symbol," ",tf);
+    if(got>0) WriteAtomic("candles_"+symbol+"_"+tf+".json", arr);
+    return got;
 }
 
 void WriteState(){
