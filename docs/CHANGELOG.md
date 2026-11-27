@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.3] - 2026-11-27
+### Fixed
+- Fixed MQL4 compile error: replaced MQL5 `AccountLogin()` with MQL4 `AccountNumber()`.
+
+# Changelog
+
 ## [0.14.2] - 2026-11-27
 ### Fixed
 - Removed `InpAccountId` from EA inputs. EA now always uses `AccountLogin()` automatically.

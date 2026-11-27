@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.14.2    |
+//|                                  Aegis Trading System v0.14.3    |
 //+------------------------------------------------------------------+
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -12,9 +12,9 @@ int StateC=0, CandleC=0;
 string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 
 int OnInit(){
-    RealAccountId = IntegerToString(AccountLogin());
+    RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.14.2] Init. Account=",RealAccountId," Symbol=",Symbol());
+    Print("[AegisMT4 v0.14.3] Init. Account=",RealAccountId," Symbol=",Symbol());
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }
