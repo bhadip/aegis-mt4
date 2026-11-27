@@ -148,6 +148,8 @@ async function loadAccounts() {
         select.value = chosen;
         const acct = accounts.find(a => a.id === chosen);
         currentAccountTradeable = acct ? acct.tradeable !== false : true;
+        if(document.getElementById('account-tradeable')) document.getElementById('account-tradeable').checked = currentAccountTradeable;
+        if(document.getElementById('account-monitoring')) document.getElementById('account-monitoring').checked = !currentAccountTradeable;
         updateTradeableUI();
         if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); }
     } catch (e) { console.error(e); }
@@ -196,11 +198,21 @@ async function saveNewsConfig() { const body = { enabled: document.getElementByI
 async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD…</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '• ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
 
 function setupAccountConfig() {
-    const saveBtn = document.getElementById('account-save-config');
-    if(saveBtn) saveBtn.addEventListener('click', async () => {
-        const tradeable = document.getElementById('account-tradeable').checked;
-        await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable, instance: 'uat' } } } });
-        alert('Account config saved. Refresh to apply.');
+    const tradeableRadio = document.getElementById('account-tradeable');
+    const monitoringRadio = document.getElementById('account-monitoring');
+    if(tradeableRadio) tradeableRadio.addEventListener('change', async () => {
+        if(tradeableRadio.checked) {
+            await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable: true, instance: 'uat' } } } });
+            currentAccountTradeable = true;
+            updateTradeableUI();
+        }
+    });
+    if(monitoringRadio) monitoringRadio.addEventListener('change', async () => {
+        if(monitoringRadio.checked) {
+            await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable: false, instance: 'uat' } } } });
+            currentAccountTradeable = false;
+            updateTradeableUI();
+        }
     });
 }
 function setupEAConfig() {

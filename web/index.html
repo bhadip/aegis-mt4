@@ -46,8 +46,10 @@
             
             <div class="panel" id="account-config-panel">
                 <h3>Account Settings</h3>
-                <label class="check"><input type="checkbox" id="account-tradeable" checked> Allow Trading (uncheck for monitoring-only)</label>
-                <button id="account-save-config" class="btn-secondary">Save Account Config</button>
+                <div style="display:flex; gap:1rem; margin-bottom:0.5rem;">
+                    <label class="check"><input type="radio" name="account-mode" id="account-tradeable" value="tradeable" checked> Allow Trading</label>
+                    <label class="check"><input type="radio" name="account-mode" id="account-monitoring" value="monitoring"> Monitoring-only</label>
+                </div>
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
@@ -156,6 +158,6 @@
             <div class="chart-legend" id="chart-legend"></div>
         </section>
     </main>
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=0.15.4"></script>
 </body>
 </html>

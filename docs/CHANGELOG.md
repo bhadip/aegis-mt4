@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.4] - 2026-11-28
+### Added
+- Replaced checkbox with radio buttons: 'Allow Trading' and 'Monitoring-only'.
+- Auto-save on radio button change (no manual save button needed).
+- Added cache-busting query parameter to JS file (?v=0.15.4).
+
+# Changelog
+
 ## [0.15.3] - 2026-11-28
 ### Fixed
 - Clean rewrite of app.js to fix 'Connecting...' hang from v0.15.2 string replacement bugs.
