@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.8] - 2026-11-27
+### Fixed
+- Chart now clears when no data arrives (prevents stale candles from showing with banner).
+- Added large crosshair price overlay (green monospace label follows cursor).
+- Banner logic: shows when selected symbol/TF has no file from EA.
+### Note
+- EA only writes files for attached chart TFs. To see M5 data, attach EA to M5 chart.
+
+# Changelog
+
 ## [0.12.7] - 2026-11-27
 ### Fixed
 - Bridge now handles both array-format (`[...]`) and object-format (`{candles:[...]}`) candle files from EA.

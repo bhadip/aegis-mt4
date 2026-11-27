@@ -276,6 +276,7 @@ async function loadCandles() {
         const noDataBanner = document.getElementById('no-data-banner');
         if (!data.candles || data.candles.length === 0) {
             noDataBanner.hidden = false;
+            candleSeries.setData([]); // Clear stale chart
             setStatus('⚠ EA NOT CONNECTED — no live data for ' + symbol + ' ' + tf, true);
             return;
         }
