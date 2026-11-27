@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.15.7] - 2026-11-28
+### Fixed
+- Fixed 500 Internal Server Error on /api/gates (and other endpoints): added `getInstanceForAccount()` helper that scans filesystem as fallback when `cfg.instance` is missing.
+- Added global Express error handler for /api/* routes: returns JSON instead of HTML on exceptions.
+- `discoverAccounts()` now always updates `instance` field even if account already exists in config.
+- Cache-busted app.js and style.css to v0.15.7.
+
+# Changelog
+
 ## [0.15.6] - 2026-11-28
 ### Fixed
 - Clean rewrite of bridge/server.js to fix AssertionError from v0.15.5 (string replacement failed due to multi-line formatting).

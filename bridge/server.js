@@ -14,6 +14,16 @@ if (!fs.existsSync(EA_DIR)) fs.mkdirSync(EA_DIR, { recursive: true });
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
+// Global error handler for API routes: return JSON instead of HTML
+app.use((err, req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    console.error('[API ERROR]', req.path, err.message);
+    res.status(500).json({ error: err.message });
+  } else {
+    next(err);
+  }
+});
+
 const commandQueues = new Map();
 const suggestions = [];
 let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
@@ -33,7 +43,7 @@ function fileAgeIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); i
 function readJsonIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
 function atomicWriteIn(subdir, name, obj){ try { const tmp=path.join(EA_DIR,subdir,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,subdir,name)); } catch(e){ console.error('atomicWrite', e.message); } }
 
-// Legacy cleanup: delete files without account prefix (run once)
+// Legacy cleanup
 function cleanupLegacy(){
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
@@ -45,6 +55,23 @@ function cleanupLegacy(){
 }
 cleanupLegacy();
 
+// Robust instance resolution: always scan filesystem as fallback
+function getInstanceForAccount(acct){
+  // First check config
+  if(accountConfig.accounts[acct] && accountConfig.accounts[acct].instance){
+    return accountConfig.accounts[acct].instance;
+  }
+  // Scan filesystem
+  for(const subdir of getSubdirs()){
+    for(const f of listFilesIn(subdir)){
+      if(f === 'state_'+acct+'.json' || f.startsWith('candles_'+acct+'_')){
+        return subdir;
+      }
+    }
+  }
+  return null;
+}
+
 function discoverAccounts(){
   const out = new Map();
   const STALE_MS = 5 * 60 * 1000;
@@ -55,13 +82,18 @@ function discoverAccounts(){
         const acct = m[1];
         if(!accountConfig.accounts[acct]) {
           accountConfig.accounts[acct] = { name: acct, tradeable: true, instance: subdir };
+        } else {
+          // Always update instance if missing or wrong
+          if(!accountConfig.accounts[acct].instance || accountConfig.accounts[acct].instance !== subdir){
+            accountConfig.accounts[acct].instance = subdir;
+          }
         }
         out.set(acct, { connected: true, instance: subdir });
       }
     }
   }
   for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){
-    if(!out.has(acct)) out.set(acct, { connected: false, ...cfg });
+    if(!out.has(acct)) out.set(acct, { connected: false, instance: cfg.instance || getInstanceForAccount(acct) });
   }
   return out;
 }
@@ -69,8 +101,7 @@ function discoverAccounts(){
 function symbolsFor(acct){
   const syms = new Set();
   const STALE_MS = 60 * 1000;
-  const cfg = accountConfig.accounts[acct];
-  const subdir = cfg ? cfg.instance : null;
+  const subdir = getInstanceForAccount(acct);
   if(!subdir) return [];
   for(const f of listFilesIn(subdir)){
     if(fileAgeIn(subdir, f) > STALE_MS) continue;
@@ -83,9 +114,9 @@ function symbolsFor(acct){
 }
 
 function serverOffset(acct){
-  const cfg = accountConfig.accounts[acct];
-  if(!cfg) return 0;
-  const st = readJsonIn(cfg.instance, 'state_'+acct+'.json');
+  const subdir = getInstanceForAccount(acct);
+  if(!subdir) return 0;
+  const st = readJsonIn(subdir, 'state_'+acct+'.json');
   return (st && typeof st.serverOffset==='number') ? st.serverOffset : 0;
 }
 
@@ -93,12 +124,14 @@ function pumpCommands(){
   const accounts = discoverAccounts();
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
-    const cfg = accountConfig.accounts[acct];
-    if(!cfg || !cfg.tradeable) continue;
+    const subdir = getInstanceForAccount(acct);
+    if(!subdir) continue;
+    const cfg = accountConfig.accounts[acct] || {};
+    if(cfg.tradeable === false) continue;
     const q = commandQueues.get(acct); if(!q || !q.length) continue;
     const fname = 'command_'+acct+'.json';
-    if(fs.existsSync(path.join(EA_DIR, cfg.instance, fname))) continue;
-    atomicWriteIn(cfg.instance, fname, q.shift());
+    if(fs.existsSync(path.join(EA_DIR, subdir, fname))) continue;
+    atomicWriteIn(subdir, fname, q.shift());
   }
 }
 setInterval(pumpCommands, 500);
@@ -109,17 +142,22 @@ app.get('/api/accounts', (req, res) => {
   const out = [];
   for(const [acct, info] of discovered){
     const cfg = accountConfig.accounts[acct] || {};
-    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: cfg.instance || info.instance });
+    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance });
   }
   res.json(out);
 });
 
-// Deep-merge endpoint: preserves other accounts' config when saving one
 app.post('/api/account-config', (req, res) => {
   const inc = (req.body && req.body.accounts) ? req.body.accounts : {};
   if (!accountConfig.accounts) accountConfig.accounts = {};
   for (const [k, v] of Object.entries(inc)) {
-    accountConfig.accounts[k] = Object.assign({}, accountConfig.accounts[k] || {}, v);
+    // Preserve existing instance field
+    const existing = accountConfig.accounts[k] || {};
+    accountConfig.accounts[k] = Object.assign({}, existing, v);
+    // If instance is missing, resolve it
+    if(!accountConfig.accounts[k].instance){
+      accountConfig.accounts[k].instance = getInstanceForAccount(k);
+    }
   }
   saveJson('accounts.json', accountConfig);
   res.json(accountConfig);
@@ -148,42 +186,50 @@ app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.sta
 app.post('/api/suggestion/:id/execute', (req,res)=>{
   const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'});
   const acct=req.body.accountId||'502563413';
-  const cfg = accountConfig.accounts[acct];
-  if(!cfg || !cfg.tradeable) return res.status(403).json({error:'Account is monitoring-only'});
+  const subdir = getInstanceForAccount(acct);
+  const cfg = accountConfig.accounts[acct] || {};
+  if(!subdir || cfg.tradeable === false) return res.status(403).json({error:'Account is monitoring-only or not found'});
   const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()};
   const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s});
 });
 app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed',suggestion:s}); });
-app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; const cfg=accountConfig.accounts[accountId||'502563413']; res.json(cfg?readJsonIn(cfg.instance,'command_result_'+(accountId||'502563413')+'.json'):null); });
+app.get('/api/command/result', (req,res)=>{
+  const {accountId}=req.query;
+  const acct = accountId || '502563413';
+  const subdir = getInstanceForAccount(acct);
+  if(!subdir) return res.json(null);
+  res.json(readJsonIn(subdir, 'command_result_'+acct+'.json'));
+});
 
 app.get('/api/commands', (req,res)=>{ const {accountId,lastId}=req.query; if(!accountId) return res.status(400).json({error:'accountId required'}); const q=commandQueues.get(accountId)||[]; res.json(q.find(c=>c.id>(lastId||'0'))||{}); });
 app.post('/api/commands', (req,res)=>{
   const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'});
-  const cfg = accountConfig.accounts[accountId];
-  if(!cfg || !cfg.tradeable) return res.status(403).json({error:'Account is monitoring-only'});
+  const subdir = getInstanceForAccount(accountId);
+  const cfg = accountConfig.accounts[accountId] || {};
+  if(!subdir || cfg.tradeable === false) return res.status(403).json({error:'Account is monitoring-only or not found'});
   const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()};
   const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command});
 });
 
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId='502563413'}=req.query;
-  const cfg=accountConfig.accounts[accountId];
-  if(!cfg) return res.json({symbol,tf,source:'none',serverOffset:0,candles:[]});
+  const subdir = getInstanceForAccount(accountId);
+  if(!subdir) return res.json({symbol,tf,source:'none',serverOffset:0,candles:[]});
   const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json';
-  const data=readJsonIn(cfg.instance, fname);
+  const data=readJsonIn(subdir, fname);
   let candles=null;
   if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
-  if(candles&&candles.length) return res.json({symbol,tf,source:fileAgeIn(cfg.instance,fname)<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
-  if(!fs.existsSync(path.join(EA_DIR,cfg.instance,'candlereq_'+accountId+'.json'))) atomicWriteIn(cfg.instance,'candlereq_'+accountId+'.json',{symbol,tf,count:300,id:Date.now().toString()});
+  if(candles&&candles.length) return res.json({symbol,tf,source:fileAgeIn(subdir,fname)<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
+  if(!fs.existsSync(path.join(EA_DIR,subdir,'candlereq_'+accountId+'.json'))) atomicWriteIn(subdir,'candlereq_'+accountId+'.json',{symbol,tf,count:300,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',serverOffset:serverOffset(accountId),candles:[]});
 });
 
 function mergeFiles(prefix,acct){
-  const cfg=accountConfig.accounts[acct]; if(!cfg) return [];
+  const subdir = getInstanceForAccount(acct); if(!subdir) return [];
   let out=[];
-  for(const f of listFilesIn(cfg.instance)){
+  for(const f of listFilesIn(subdir)){
     if(!f.startsWith(prefix+acct+'_')) continue;
-    const j=readJsonIn(cfg.instance, f); if(Array.isArray(j)) out=out.concat(j);
+    const j=readJsonIn(subdir, f); if(Array.isArray(j)) out=out.concat(j);
   }
   return out;
 }
@@ -192,13 +238,14 @@ app.get('/api/orders', (req,res)=>{ const {accountId='502563413'}=req.query; res
 
 app.get('/api/gates', (req,res)=>{
   const {accountId='502563413'}=req.query;
-  const cfg=accountConfig.accounts[accountId];
-  if(!cfg) return res.json({connected:false,gates:{}});
-  const st=readJsonIn(cfg.instance,'state_'+accountId+'.json');
+  const subdir = getInstanceForAccount(accountId);
+  if(!subdir) return res.json({connected:false,gates:{}});
+  const st=readJsonIn(subdir,'state_'+accountId+'.json');
   if(!st) return res.json({connected:false,gates:{}});
   const eq=st.equity||0, ml=st.marginLevel||0, open=st.openOrders||0;
   const maxLotsND=Math.floor(eq/500)*0.01, maxLotsGold=Math.floor(eq/750)*0.01;
   let ms='safe'; if(ml<500)ms='danger'; else if(ml<1000)ms='warning'; else if(ml>=2000)ms='very-safe';
+  const cfg = accountConfig.accounts[accountId] || {};
   res.json({connected:true,equity:eq,marginLevel:ml,openOrders,maxLotsND,maxLotsGold,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,gates:{systemActive:modeState.strategy.engineRunning!==false,algoOn:modeState.strategy.engineRunning!==false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
