@@ -72,7 +72,10 @@ function getInstanceForAccount(acct){
   return null;
 }
 
+const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
+
 function discoverAccounts(){
+  let configChanged = false;
   const out = new Map();
   const STALE_MS = 5 * 60 * 1000;
   for(const subdir of getSubdirs()){
@@ -80,19 +83,23 @@ function discoverAccounts(){
       const m = f.match(/^state_(\d+)\.json$/);
       if(m && fileAgeIn(subdir, f) < STALE_MS) {
         const acct = m[1];
+        const friendly = FRIENDLY_NAMES[subdir] || (subdir.charAt(0).toUpperCase() + subdir.slice(1));
         if(!accountConfig.accounts[acct]) {
-          const displayName = subdir.charAt(0).toUpperCase() + subdir.slice(1);
-          accountConfig.accounts[acct] = { name: displayName, tradeable: true, instance: subdir };
+          accountConfig.accounts[acct] = { name: friendly, tradeable: true, instance: subdir };
+          configChanged = true;
         } else {
-          // Always update instance if missing or wrong
-          if(!accountConfig.accounts[acct].instance || accountConfig.accounts[acct].instance !== subdir){
-            accountConfig.accounts[acct].instance = subdir;
+          // Force update name if it's legacy (just the ID) or missing
+          if(!accountConfig.accounts[acct].name || accountConfig.accounts[acct].name === acct) {
+             accountConfig.accounts[acct].name = friendly;
+             configChanged = true;
           }
+          accountConfig.accounts[acct].instance = subdir;
         }
         out.set(acct, { connected: true, instance: subdir });
       }
     }
   }
+  if(configChanged) saveJson('accounts.json', accountConfig);
   for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){
     if(!out.has(acct)) out.set(acct, { connected: false, instance: cfg.instance || getInstanceForAccount(acct) });
   }

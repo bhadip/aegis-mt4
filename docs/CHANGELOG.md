@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.9] - 2026-11-28
+### Fixed
+- Fixed MT4 Instance dropdown showing only Account ID. Bridge now forces friendly names (UAT, CT, etc.) based on folder names, overwriting legacy ID-as-name entries in accounts.json.
+- Cache-busted to v0.15.9.
+
+# Changelog
+
 ## [0.15.8] - 2026-11-28
 ### Fixed
 - MT4 Instance dropdown now shows friendly names (e.g., 'UAT (502563413)') instead of just account IDs.
