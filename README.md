@@ -1,6 +1,6 @@
 # Aegis MT4
 
-**Autonomous Execution & Grid Intelligence System** - Version **0.15.9**
+**Autonomous Execution & Grid Intelligence System** - Version **0.16.0**
 
 > **Disclaimer:** This is an experimental automated trading research system. Nothing here constitutes financial or investment advice. Automated trading carries substantial risk of loss.
 
@@ -84,7 +84,7 @@ docker compose up -d --build
 - **Allow Trading**: Account can receive orders from the dashboard
 - **Monitoring-only**: Account is read-only; order buttons are disabled
 
-### Strategy Parameters (v0.15.9 — placeholder until v0.16.0)
+### Strategy Parameters (v0.16.0 — placeholder until v0.16.0)
 - `Base Lot Size`: 0.01
 - `Grid Distance`: 100 pts (static fallback)
 - `Equity Multiplier`: 1000

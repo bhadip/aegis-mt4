@@ -14,65 +14,54 @@ if (!fs.existsSync(EA_DIR)) fs.mkdirSync(EA_DIR, { recursive: true });
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-// Global error handler for API routes: return JSON instead of HTML
 app.use((err, req, res, next) => {
   if (req.path.startsWith('/api/')) {
     console.error('[API ERROR]', req.path, err.message);
     res.status(500).json({ error: err.message });
-  } else {
-    next(err);
-  }
+  } else { next(err); }
 });
 
 const commandQueues = new Map();
 const suggestions = [];
-let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
+let modeState = { mode: 'semi', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 50, gridMax: 300, gridStepPct: 25, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
-let eaConfig = { baseLot: 0.01, gridDistance: 100, equityMultiplier: 1000, gridMin: 50, gridMax: 300, gridStepPct: 25, athThrPct: 0.15, tpMin: 10, tpMax: 120, tier1Mult: 0.1, tierStep: 0.2 };
 let accountConfig = { accounts: {} };
+let marginAlertState = {}; // Track margin alert state per account
+
 try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
-try { eaConfig = Object.assign(eaConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'ea-config.json'),'utf8'))); } catch(_){}
 try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
+try { marginAlertState = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'margin_alerts.json'),'utf8')); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
-// Subdir helpers
 function getSubdirs(){ try { return fs.readdirSync(EA_DIR).filter(f=>fs.statSync(path.join(EA_DIR,f)).isDirectory()); } catch(e){ return []; } }
 function listFilesIn(subdir){ try { return fs.readdirSync(path.join(EA_DIR,subdir)).filter(f=>f.endsWith('.json')); } catch(e){ return []; } }
 function fileAgeIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return Infinity; return Date.now()-fs.statSync(p).mtimeMs; } catch(e){ return Infinity; } }
 function readJsonIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
 function atomicWriteIn(subdir, name, obj){ try { const tmp=path.join(EA_DIR,subdir,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,subdir,name)); } catch(e){ console.error('atomicWrite', e.message); } }
 
-// Legacy cleanup
 function cleanupLegacy(){
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
-      if(!/^\d+_/.test(f) && !f.startsWith('command_') && !f.startsWith('candlereq_') && !f.startsWith('command_result_')){
-        try { fs.unlinkSync(path.join(EA_DIR,subdir,f)); console.log('[CLEANUP] Deleted legacy:', subdir+'/'+f); } catch(e){}
+      if(!/^\d+_/.test(f) && !f.startsWith('command_') && !f.startsWith('candlereq_') && !f.startsWith('command_result_') && !f.startsWith('distances_')){
+        try { fs.unlinkSync(path.join(EA_DIR,subdir,f)); } catch(e){}
       }
     }
   }
 }
 cleanupLegacy();
 
-// Robust instance resolution: always scan filesystem as fallback
+const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
+
 function getInstanceForAccount(acct){
-  // First check config
-  if(accountConfig.accounts[acct] && accountConfig.accounts[acct].instance){
-    return accountConfig.accounts[acct].instance;
-  }
-  // Scan filesystem
+  if(accountConfig.accounts[acct] && accountConfig.accounts[acct].instance) return accountConfig.accounts[acct].instance;
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
-      if(f === 'state_'+acct+'.json' || f.startsWith('candles_'+acct+'_')){
-        return subdir;
-      }
+      if(f === 'state_'+acct+'.json' || f.startsWith('candles_'+acct+'_')) return subdir;
     }
   }
   return null;
 }
-
-const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
 
 function discoverAccounts(){
   let configChanged = false;
@@ -85,10 +74,9 @@ function discoverAccounts(){
         const acct = m[1];
         const friendly = FRIENDLY_NAMES[subdir] || (subdir.charAt(0).toUpperCase() + subdir.slice(1));
         if(!accountConfig.accounts[acct]) {
-          accountConfig.accounts[acct] = { name: friendly, tradeable: true, instance: subdir };
+          accountConfig.accounts[acct] = { name: friendly, tradeable: true, instance: subdir, engineRunning: false };
           configChanged = true;
         } else {
-          // Force update name if it's legacy (just the ID) or missing
           if(!accountConfig.accounts[acct].name || accountConfig.accounts[acct].name === acct) {
              accountConfig.accounts[acct].name = friendly;
              configChanged = true;
@@ -144,13 +132,59 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
+// Telegram margin alerts
+function checkMarginAlerts(){
+  if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
+  const accounts = discoverAccounts();
+  for(const [acct, info] of accounts){
+    if(!info.connected) continue;
+    const subdir = getInstanceForAccount(acct);
+    if(!subdir) continue;
+    const st = readJsonIn(subdir, 'state_'+acct+'.json');
+    if(!st) continue;
+    const ml = st.marginLevel || 0;
+    const cfg = accountConfig.accounts[acct] || {};
+    if(cfg.tradeable === false) continue; // Only alert for tradeable accounts
+    
+    const lastAlert = marginAlertState[acct] || { level: 'safe', lastWarning: 0, lastDanger: 0 };
+    
+    if(ml <= 500){
+      if(Date.now() - lastAlert.lastDanger > 5 * 60 * 1000) { // 5 min
+        sendTelegram(`🚨 DANGER: Account ${acct} margin level ${ml.toFixed(1)}%`);
+        lastAlert.lastDanger = Date.now();
+        lastAlert.level = 'danger';
+      }
+    } else if(ml < 1000){
+      if(lastAlert.level !== 'warning') {
+        sendTelegram(`⚠️ WARNING: Account ${acct} margin level ${ml.toFixed(1)}%`);
+        lastAlert.lastWarning = Date.now();
+        lastAlert.level = 'warning';
+      }
+    } else {
+      lastAlert.level = 'safe';
+    }
+    marginAlertState[acct] = lastAlert;
+  }
+  saveJson('margin_alerts.json', marginAlertState);
+}
+setInterval(checkMarginAlerts, 60000); // Check every minute
+
+function sendTelegram(text){
+  if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
+  fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text})
+  }).catch(e=>console.error('Telegram send failed:', e.message));
+}
+
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/accounts', (req, res) => {
   const discovered = discoverAccounts();
   const out = [];
   for(const [acct, info] of discovered){
     const cfg = accountConfig.accounts[acct] || {};
-    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance });
+    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance, engineRunning: cfg.engineRunning || false });
   }
   res.json(out);
 });
@@ -159,13 +193,9 @@ app.post('/api/account-config', (req, res) => {
   const inc = (req.body && req.body.accounts) ? req.body.accounts : {};
   if (!accountConfig.accounts) accountConfig.accounts = {};
   for (const [k, v] of Object.entries(inc)) {
-    // Preserve existing instance field
     const existing = accountConfig.accounts[k] || {};
     accountConfig.accounts[k] = Object.assign({}, existing, v);
-    // If instance is missing, resolve it
-    if(!accountConfig.accounts[k].instance){
-      accountConfig.accounts[k].instance = getInstanceForAccount(k);
-    }
+    if(!accountConfig.accounts[k].instance) accountConfig.accounts[k].instance = getInstanceForAccount(k);
   }
   saveJson('accounts.json', accountConfig);
   res.json(accountConfig);
@@ -178,8 +208,9 @@ app.post('/api/strategy', (req, res) => { modeState.strategy=Object.assign({},mo
 
 app.get('/api/news/config', (req, res) => res.json(newsConfig));
 app.post('/api/news/config', (req, res) => { newsConfig=Object.assign({},newsConfig,req.body); saveJson('news.json', newsConfig); res.json(newsConfig); });
-app.get('/api/ea-config', (req, res) => res.json(eaConfig));
-app.post('/api/ea-config', (req, res) => { eaConfig=Object.assign({},eaConfig,req.body); saveJson('ea-config.json', eaConfig); res.json(eaConfig); });
+
+app.get('/api/ea-config', (req, res) => res.json(modeState.strategy));
+app.post('/api/ea-config', (req, res) => { modeState.strategy=Object.assign({},modeState.strategy,req.body); saveJson('mode.json', modeState); res.json(modeState.strategy); });
 
 async function scanInstrument(instrument){
   const feeds=(newsConfig.feeds&&newsConfig.feeds[instrument])||[]; const items=[];
@@ -197,7 +228,7 @@ app.post('/api/suggestion/:id/execute', (req,res)=>{
   const subdir = getInstanceForAccount(acct);
   const cfg = accountConfig.accounts[acct] || {};
   if(!subdir || cfg.tradeable === false) return res.status(403).json({error:'Account is monitoring-only or not found'});
-  const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()};
+  const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()};
   const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s});
 });
 app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed',suggestion:s}); });
@@ -243,6 +274,7 @@ function mergeFiles(prefix,acct){
 }
 app.get('/api/positions', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('positions_',accountId)); });
 app.get('/api/orders', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('orders_',accountId)); });
+app.get('/api/distances', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('distances_',accountId)); });
 
 app.get('/api/gates', (req,res)=>{
   const {accountId='502563413'}=req.query;
@@ -251,10 +283,11 @@ app.get('/api/gates', (req,res)=>{
   const st=readJsonIn(subdir,'state_'+accountId+'.json');
   if(!st) return res.json({connected:false,gates:{}});
   const eq=st.equity||0, ml=st.marginLevel||0, open=st.openOrders||0;
-  const maxLotsND=Math.floor(eq/500)*0.01, maxLotsGold=Math.floor(eq/750)*0.01;
+  const strat = modeState.strategy;
+  const maxLots=Math.floor(eq/(strat.equityMultiplier||2500))*0.01;
   let ms='safe'; if(ml<500)ms='danger'; else if(ml<1000)ms='warning'; else if(ml>=2000)ms='very-safe';
   const cfg = accountConfig.accounts[accountId] || {};
-  res.json({connected:true,equity:eq,marginLevel:ml,openOrders,maxLotsND,maxLotsGold,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,gates:{systemActive:modeState.strategy.engineRunning!==false,algoOn:modeState.strategy.engineRunning!==false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
+  res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
 app.post('/api/suggestion/demo', (req,res)=> res.json(makeSuggestion(req.body.text||'Demo suggestion', req.body.instrument||'.ND-')));

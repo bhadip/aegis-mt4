@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.15.9">
+    <link rel="stylesheet" href="css/style.css?v=0.16.0">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -49,7 +49,21 @@
                     <label class="check"><input type="radio" name="account-mode" id="account-tradeable" value="tradeable" checked> Allow Trading</label>
                     <label class="check"><input type="radio" name="account-mode" id="account-monitoring" value="monitoring"> Monitoring-only</label>
                 </div>
-                <p class="hint">Saves automatically. Monitoring-only hides order buttons.</p>
+                <div style="margin-top:0.5rem;">
+                    <label class="check"><input type="checkbox" id="account-engine"> Engine Running (Fully-Autonomous)</label>
+                </div>
+                <p class="hint">Auto-saves. Engine toggle is per-account.</p>
+            </div>
+            <div class="panel" id="account-detail-panel">
+                <h3>Account Detail</h3>
+                <div id="account-detail-content">
+                    <div class="detail-row"><span>Balance:</span><span id="detail-balance">-</span></div>
+                    <div class="detail-row"><span>Equity:</span><span id="detail-equity">-</span></div>
+                    <div class="detail-row"><span>Free Margin:</span><span id="detail-free-margin">-</span></div>
+                    <div class="detail-row"><span>Margin:</span><span id="detail-margin">-</span></div>
+                    <div class="detail-row"><span>Margin Level:</span><span id="detail-margin-level">-</span></div>
+                    <div class="detail-row"><span>Open Trades:</span><span id="detail-trades">-</span></div>
+                </div>
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
@@ -72,17 +86,25 @@
                 <button id="place-order" class="btn-primary">Place Order &amp; Monitor</button>
             </div>
             <div class="panel" id="auto-panels" hidden>
-                <h3>Auto-Strategy</h3>
-                <label>Strategy Name</label>
-                <input type="text" id="strat-name" value="default">
-                <label>Risk % per trade</label>
-                <input type="number" id="strat-risk" step="0.1" min="0.1" max="10" value="1">
-                <label>Max Lots</label>
-                <input type="number" id="strat-lots" step="0.01" min="0.01" max="1" value="0.10">
-                <label>Daily Loss Limit %</label>
-                <input type="number" id="strat-loss" step="0.1" min="0.5" max="20" value="2">
-                <button id="engine-toggle" class="btn-primary">&#9654; Start Engine</button>
-                <div id="gates-display" style="margin-top:1rem;"></div>
+                <h3>Auto-Strategy (AEGIS v0.3.9)</h3>
+                <label>Base Lot Size</label><input type="number" id="strat-base-lot" step="0.01" min="0.01" value="0.01">
+                <label>Equity Multiplier</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
+                <label>ATH Threshold %</label><input type="number" id="strat-ath-thr" step="0.01" min="0.01" max="1.00" value="0.15">
+                <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter</label>
+                <label>Min H1 RSI</label><input type="number" id="strat-min-h1rsi" step="1" min="0" max="100" value="30">
+                <label class="check"><input type="checkbox" id="strat-basket"> Basket Close</label>
+                <label class="check"><input type="checkbox" id="strat-dynamic-grid" checked> Dynamic Grid</label>
+                <h4 style="margin-top:1rem; color:var(--accent);">Grid Tuning</h4>
+                <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="50">
+                <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="300">
+                <label>Grid Step %</label><input type="number" id="strat-grid-step" step="1" value="25">
+                <h4 style="margin-top:1rem; color:var(--accent);">TP Tuning</h4>
+                <label>TP Min (pts)</label><input type="number" id="strat-tp-min" step="1" value="10">
+                <label>TP Max (pts)</label><input type="number" id="strat-tp-max" step="1" value="100">
+                <label>Tier 1 Mult</label><input type="number" id="strat-tier1-mult" step="0.01" value="0.60">
+                <label>TP Tier Step</label><input type="number" id="strat-tp-step" step="0.01" value="0.20">
+                <label>TP Max Mult</label><input type="number" id="strat-tp-max-mult" step="0.01" value="1.40">
+                <button id="strat-save" class="btn-primary">Save Strategy</button>
             </div>
             <div class="panel" id="semi-drawing">
                 <h3>Drawing Tools</h3>
@@ -118,23 +140,6 @@
                 <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
             </div>
             <div class="panel">
-                <h3>EA Configuration</h3>
-                <label>Base Lot Size</label><input type="number" id="ea-base-lot" step="0.01" min="0.01" value="0.01">
-                <label>Grid Distance (fallback, pts)</label><input type="number" id="ea-grid-dist" step="1" min="10" value="100">
-                <label>Equity Multiplier</label><input type="number" id="ea-equity-mult" step="100" min="100" value="1000">
-                <h4 style="margin-top:1rem; color:var(--accent);">Formula Tuning</h4>
-                <label>Grid Min</label><input type="number" id="ea-grid-min" step="1" value="50">
-                <label>Grid Max</label><input type="number" id="ea-grid-max" step="1" value="300">
-                <label>Grid Step %</label><input type="number" id="ea-grid-step" step="1" value="25">
-                <label>ATH Thr %</label><input type="number" id="ea-ath-thr" step="0.01" value="0.15">
-                <label>TP Min</label><input type="number" id="ea-tp-min" step="1" value="10">
-                <label>TP Max</label><input type="number" id="ea-tp-max" step="1" value="120">
-                <label>Tier1 Mult</label><input type="number" id="ea-tier1-mult" step="0.01" value="0.1">
-                <label>Tier Step</label><input type="number" id="ea-tier-step" step="0.01" value="0.2">
-                <button id="ea-apply" class="btn-primary">1) Apply to EA Now</button>
-                <button id="ea-save-default" class="btn-secondary">2) Save as New Default</button>
-            </div>
-            <div class="panel">
                 <h3>Colors</h3>
                 <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
                 <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
@@ -151,6 +156,10 @@
                 <h3>Pending Orders</h3>
                 <div id="orders-list" class="data-list"></div>
             </div>
+            <div class="panel">
+                <h3>Position Distances</h3>
+                <div id="distances-list" class="data-list"></div>
+            </div>
         </aside>
         <section class="chart-container">
             <div id="chart"></div>
@@ -158,6 +167,6 @@
             <div class="chart-legend" id="chart-legend"></div>
         </section>
     </main>
-    <script src="js/app.js?v=0.15.9"></script>
+    <script src="js/app.js?v=0.16.0"></script>
 </body>
 </html>

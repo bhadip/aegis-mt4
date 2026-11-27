@@ -5,6 +5,7 @@ let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistanc
 let chartMode = 'overview', tradingMode = 'semi';
 let currentAccountId = localStorage.getItem('lastAccountId') || '502563413';
 let currentAccountTradeable = true;
+let currentAccountEngine = false;
 let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
@@ -130,9 +131,9 @@ async function init() {
         legend.style.left = Math.min(param.point.x + 24, rect.width - 130) + 'px';
         legend.style.top = Math.max(param.point.y - 36, 10) + 'px';
     });
-    wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupAccountConfig(); setupEAConfig(); initTooltip(); initDrag();
-    await loadAccounts(); await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
-    pollSuggestion(); setInterval(pollSuggestion, 5000); setInterval(loadCandles, 5000); setInterval(loadGates, 5000); setInterval(loadAccounts, 15000);
+    wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupAccountConfig(); setupStrategy(); initTooltip(); initDrag();
+    await loadAccounts(); await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadDistances(); await loadGates();
+    pollSuggestion(); setInterval(pollSuggestion, 5000); setInterval(loadCandles, 5000); setInterval(loadGates, 5000); setInterval(loadAccounts, 15000); setInterval(loadDistances, 5000);
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
@@ -145,11 +146,21 @@ async function saveAccountTradeable(tradeable) {
         updateTradeableUI();
     } catch (e) { console.error('saveAccountTradeable', e); }
 }
+async function saveAccountEngine(running) {
+    const payload = { accounts: {} };
+    payload.accounts[currentAccountId] = { engineRunning: running };
+    try {
+        await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        currentAccountEngine = running;
+    } catch (e) { console.error('saveAccountEngine', e); }
+}
 function setupAccountConfig() {
     const t = document.getElementById('account-tradeable');
     const m = document.getElementById('account-monitoring');
+    const e = document.getElementById('account-engine');
     if (t) t.addEventListener('change', () => { if (t.checked) saveAccountTradeable(true); });
     if (m) m.addEventListener('change', () => { if (m.checked) saveAccountTradeable(false); });
+    if (e) e.addEventListener('change', () => { saveAccountEngine(e.checked); });
 }
 
 async function loadAccounts() {
@@ -164,16 +175,19 @@ async function loadAccounts() {
         select.value = chosen;
         const acct = accounts.find(a => a.id === chosen);
         currentAccountTradeable = acct ? acct.tradeable !== false : true;
+        currentAccountEngine = acct ? acct.engineRunning || false : false;
         syncRadio();
         updateTradeableUI();
-        if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); }
+        if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadDistances(); await loadGates(); }
     } catch (e) { console.error(e); }
 }
 function syncRadio() {
     const t = document.getElementById('account-tradeable');
     const m = document.getElementById('account-monitoring');
+    const e = document.getElementById('account-engine');
     if (t) t.checked = currentAccountTradeable;
     if (m) m.checked = !currentAccountTradeable;
+    if (e) e.checked = currentAccountEngine;
 }
 function updateTradeableUI() {
     const orderBtn = document.getElementById('place-order');
@@ -195,9 +209,8 @@ function setupSidebar() { const sb = document.getElementById('sidebar'), bd = do
 function setupModeSwitch() {
     document.getElementById('mode-semi').addEventListener('click', () => setTradingMode('semi'));
     document.getElementById('mode-auto').addEventListener('click', () => setTradingMode('auto'));
-    document.getElementById('engine-toggle').addEventListener('click', async () => { const running = document.getElementById('engine-toggle').textContent.includes('Start'); await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: { engineRunning: running, name: document.getElementById('strat-name').value, riskPct: parseFloat(document.getElementById('strat-risk').value), maxLots: parseFloat(document.getElementById('strat-lots').value), dailyLossLimit: parseFloat(document.getElementById('strat-loss').value) } }) }); document.getElementById('engine-toggle').textContent = running ? '\u23f8 Stop Engine' : '\u25b6 Start Engine'; });
 }
-async function loadMode() { try { const m = await (await fetch('/api/mode')).json(); setTradingMode(m.mode, false); if (m.strategy) { document.getElementById('strat-name').value = m.strategy.name; document.getElementById('strat-risk').value = m.strategy.riskPct; document.getElementById('strat-lots').value = m.strategy.maxLots; document.getElementById('strat-loss').value = m.strategy.dailyLossLimit; document.getElementById('engine-toggle').textContent = m.strategy.engineRunning ? '\u23f8 Stop Engine' : '\u25b6 Start Engine'; } } catch (e) { console.error(e); } }
+async function loadMode() { try { const m = await (await fetch('/api/mode')).json(); setTradingMode(m.mode, false); } catch (e) { console.error(e); } }
 function setTradingMode(mode, persist = true) {
     tradingMode = mode;
     document.getElementById('mode-semi').classList.toggle('active', mode === 'semi');
@@ -217,18 +230,68 @@ function setupNews() {
 }
 async function saveNewsConfig() { const body = { enabled: document.getElementById('news-enable').classList.contains('active'), scheduleMin: parseInt(document.getElementById('news-schedule').value), keywords: document.getElementById('news-keywords').value.split(',').map(s => s.trim()).filter(Boolean), telegramAlert: document.getElementById('news-tg').checked, feeds: { '.ND-': [document.getElementById('news-rss-nd').value], 'XAUUSD': [document.getElementById('news-rss-gold').value] } }; await fetch('/api/news/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); runNewsScan(); }
 async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD\u2026</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '\u2022 ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
-function setupEAConfig() {
-    const cfg = () => ({ baseLot: parseFloat(document.getElementById('ea-base-lot').value), gridDistance: parseInt(document.getElementById('ea-grid-dist').value), equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value), gridMin: parseInt(document.getElementById('ea-grid-min').value), gridMax: parseInt(document.getElementById('ea-grid-max').value), gridStepPct: parseInt(document.getElementById('ea-grid-step').value), athThrPct: parseFloat(document.getElementById('ea-ath-thr').value), tpMin: parseInt(document.getElementById('ea-tp-min').value), tpMax: parseInt(document.getElementById('ea-tp-max').value), tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value), tierStep: parseFloat(document.getElementById('ea-tier-step').value) });
-    document.getElementById('ea-apply').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('EA config applied. EA will pick up on next poll (v0.16.0).'); });
-    document.getElementById('ea-save-default').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('Saved as default.'); });
+
+function setupStrategy() {
+    document.getElementById('strat-save').addEventListener('click', async () => {
+        const strat = {
+            baseLot: parseFloat(document.getElementById('strat-base-lot').value),
+            equityMultiplier: parseFloat(document.getElementById('strat-equity-mult').value),
+            athThreshold: parseFloat(document.getElementById('strat-ath-thr').value),
+            h1RSIFilter: document.getElementById('strat-h1rsi').checked,
+            minH1RSI: parseFloat(document.getElementById('strat-min-h1rsi').value),
+            basketClose: document.getElementById('strat-basket').checked,
+            dynamicGrid: document.getElementById('strat-dynamic-grid').checked,
+            gridMin: parseFloat(document.getElementById('strat-grid-min').value),
+            gridMax: parseFloat(document.getElementById('strat-grid-max').value),
+            gridStepPct: parseFloat(document.getElementById('strat-grid-step').value),
+            tpMin: parseFloat(document.getElementById('strat-tp-min').value),
+            tpMax: parseFloat(document.getElementById('strat-tp-max').value),
+            tier1Mult: parseFloat(document.getElementById('strat-tier1-mult').value),
+            tpStep: parseFloat(document.getElementById('strat-tp-step').value),
+            tpMaxMult: parseFloat(document.getElementById('strat-tp-max-mult').value)
+        };
+        await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: strat }) });
+        alert('Strategy saved.');
+    });
 }
+async function loadStrategy() {
+    try {
+        const m = await (await fetch('/api/mode')).json();
+        if (m.strategy) {
+            document.getElementById('strat-base-lot').value = m.strategy.baseLot || 0.01;
+            document.getElementById('strat-equity-mult').value = m.strategy.equityMultiplier || 2500;
+            document.getElementById('strat-ath-thr').value = m.strategy.athThreshold || 0.15;
+            document.getElementById('strat-h1rsi').checked = m.strategy.h1RSIFilter !== false;
+            document.getElementById('strat-min-h1rsi').value = m.strategy.minH1RSI || 30;
+            document.getElementById('strat-basket').checked = m.strategy.basketClose || false;
+            document.getElementById('strat-dynamic-grid').checked = m.strategy.dynamicGrid !== false;
+            document.getElementById('strat-grid-min').value = m.strategy.gridMin || 50;
+            document.getElementById('strat-grid-max').value = m.strategy.gridMax || 300;
+            document.getElementById('strat-grid-step').value = m.strategy.gridStepPct || 25;
+            document.getElementById('strat-tp-min').value = m.strategy.tpMin || 10;
+            document.getElementById('strat-tp-max').value = m.strategy.tpMax || 100;
+            document.getElementById('strat-tier1-mult').value = m.strategy.tier1Mult || 0.60;
+            document.getElementById('strat-tp-step').value = m.strategy.tpStep || 0.20;
+            document.getElementById('strat-tp-max-mult').value = m.strategy.tpMaxMult || 1.40;
+        }
+    } catch (e) { console.error(e); }
+}
+
 async function loadGates() {
     try {
         const r = await (await fetch('/api/gates?accountId=' + currentAccountId)).json();
         const el = document.getElementById('gates-display');
         if (!r.connected) { el.innerHTML = '<p class="hint">EA not connected for ' + currentAccountId + '</p>'; return; }
+        // Update account detail panel
+        document.getElementById('detail-balance').textContent = '$' + (r.balance || 0).toFixed(2);
+        document.getElementById('detail-equity').textContent = '$' + (r.equity || 0).toFixed(2);
+        document.getElementById('detail-free-margin').textContent = '$' + ((r.equity || 0) - (r.margin || 0)).toFixed(2);
+        document.getElementById('detail-margin').textContent = '$' + (r.margin || 0).toFixed(2);
+        document.getElementById('detail-margin-level').textContent = (r.marginLevel || 0).toFixed(1) + '%';
+        document.getElementById('detail-trades').textContent = r.openOrders || 0;
+        
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
-        el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ND100=${r.maxLotsND}, Gold=${r.maxLotsGold}</div><div>${badges}</div>`;
+        if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
     } catch (e) { console.error(e); }
 }
 function pollSuggestion() { fetch('/api/suggestion/latest').then(r => r.json()).then(s => { const banner = document.getElementById('suggestion-banner'); if (s) { currentSuggestion = s; document.getElementById('suggestion-text').textContent = s.text; banner.hidden = false; } else { banner.hidden = true; currentSuggestion = null; } }).catch(() => {}); }
@@ -262,7 +325,7 @@ function wireUI() {
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); });
+    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadDistances(); await loadGates(); });
     document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
@@ -314,6 +377,7 @@ async function loadCandles() {
 }
 async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }
 async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); document.getElementById('orders-list').innerHTML = orders.length ? orders.map(o => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div><div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join('') : '<p class="hint">No pending orders.</p>'; } catch (e) { console.error(e); } }
+async function loadDistances() { try { const distances = await (await fetch('/api/distances?accountId=' + currentAccountId)).json(); document.getElementById('distances-list').innerHTML = distances.length ? distances.map(d => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">Ticket ${d.ticket}</span></div><div class="data-item-details">Distance: ${d.distance} pts</div></div>`).join('') : '<p class="hint">No positions or distance data.</p>'; } catch (e) { console.error(e); } }
 
 window.focusTrade = function(ticket) { setMode('focus'); setStatus('Focus Mode: Trade #' + ticket, false); };
 function setMode(mode) { chartMode = mode; document.getElementById('mode-overview').classList.toggle('active', mode === 'overview'); document.getElementById('mode-focus').classList.toggle('active', mode === 'focus'); }

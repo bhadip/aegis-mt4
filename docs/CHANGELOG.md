@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0] - 2026-11-28
+### Added
+- **Per-account engine state**: Each account has its own 'Engine Running' toggle (Fully-Autonomous mode).
+- **AEGIS-faithful strategy parameters**: Base Lot, Equity Multiplier (2500), ATH Threshold (0.15), H1 RSI Filter, Min H1 RSI (30), Basket Close, Dynamic Grid, Grid Min/Max/Step, TP Min/Max, Tier 1 Mult, TP Step, TP Max Mult.
+- **Account detail panel**: Balance, Equity, Free Margin, Margin, Margin Level (%), Open Trades — displayed in left sidebar.
+- **Telegram margin alerts**: WARNING (<1000%) once per drop; DANGER (<=500%) every 5 min until recovery.
+- **Position distances**: EA calculates and writes distance (pts) from current price for each position; displayed in dashboard.
+- **Dynamic grid distance formula**: Base = GridMin + (GridMax - GridMin) * (100 - sentiment) / 100; Per-position = Base * (1 + GridStep% * (index - 1)).
+### Notes
+- Gates logic (H1 RSI, ATH zone, exposure cap) is computed in bridge but not yet enforced in EA trade execution.
+- News sentiment scoring for grid adjustment is placeholder (will be implemented in v0.17.0).
+- EA recompilation required in all 5 MT4 instances.
+
+# Changelog
+
 ## [0.15.9] - 2026-11-28
 ### Fixed
 - Fixed MT4 Instance dropdown showing only Account ID. Bridge now forces friendly names (UAT, CT, etc.) based on folder names, overwriting legacy ID-as-name entries in accounts.json.
