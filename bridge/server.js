@@ -19,34 +19,64 @@ const suggestions = [];
 let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
 let eaConfig = { baseLot: 0.01, gridDistance: 100, equityMultiplier: 1000, gridMin: 50, gridMax: 300, gridStepPct: 25, athThrPct: 0.15, tpMin: 10, tpMax: 120, tier1Mult: 0.1, tierStep: 0.2 };
+let accountConfig = {
+  accounts: {
+    '4733209': { name: 'Default', tradeable: true, instance: 'default' },
+    '502563413': { name: 'UAT', tradeable: true, instance: 'uat' },
+    '502575282': { name: 'FCT', tradeable: true, instance: 'fct' },
+    '3535549': { name: 'PCT (Provider)', tradeable: true, instance: 'pct' },
+    '3535482': { name: 'CT (Follower)', tradeable: false, instance: 'ct' }
+  }
+};
 try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { eaConfig = Object.assign(eaConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'ea-config.json'),'utf8'))); } catch(_){}
+try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
-function readJson(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
-function fileAge(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return Infinity; return Date.now()-fs.statSync(p).mtimeMs; } catch(e){ return Infinity; } }
-function atomicWrite(name, obj){ try { const tmp=path.join(EA_DIR,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,name)); } catch(e){ console.error('atomicWrite', e.message); } }
-function listFiles(){ try { return fs.readdirSync(EA_DIR).filter(f=>f.endsWith('.json')); } catch(e){ return []; } }
+// Subdir helpers
+function getSubdirs(){ try { return fs.readdirSync(EA_DIR).filter(f=>fs.statSync(path.join(EA_DIR,f)).isDirectory()); } catch(e){ return []; } }
+function listFilesIn(subdir){ try { return fs.readdirSync(path.join(EA_DIR,subdir)).filter(f=>f.endsWith('.json')); } catch(e){ return []; } }
+function fileAgeIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return Infinity; return Date.now()-fs.statSync(p).mtimeMs; } catch(e){ return Infinity; } }
+function readJsonIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
+function atomicWriteIn(subdir, name, obj){ try { const tmp=path.join(EA_DIR,subdir,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,subdir,name)); } catch(e){ console.error('atomicWrite', e.message); } }
+
+// Legacy cleanup: delete files without account prefix (run once)
+function cleanupLegacy(){
+  for(const subdir of getSubdirs()){
+    for(const f of listFilesIn(subdir)){
+      if(!/^\d+_/.test(f) && !f.startsWith('command_') && !f.startsWith('candlereq_') && !f.startsWith('command_result_')){
+        try { fs.unlinkSync(path.join(EA_DIR,subdir,f)); console.log('[CLEANUP] Deleted legacy:', subdir+'/'+f); } catch(e){}
+      }
+    }
+  }
+}
+cleanupLegacy();
 
 function discoverAccounts(){
   const out = new Map();
-  const STALE_MS = 5 * 60 * 1000; // 5 minutes
-  for(const f of listFiles()){
-    const m = f.match(/^state_(\d+)\.json$/);
-    if(m) out.set(m[1], fileAge(f) < STALE_MS);
+  const STALE_MS = 5 * 60 * 1000;
+  for(const subdir of getSubdirs()){
+    for(const f of listFilesIn(subdir)){
+      const m = f.match(/^state_(\d+)\.json$/);
+      if(m && fileAgeIn(subdir, f) < STALE_MS) out.set(m[1], { connected: true, instance: subdir });
+    }
   }
-  for(const f of listFiles()){
-    const m = f.match(/^(?:candles|positions|orders)_(\d+)_/);
-    if(m && !out.has(m[1])) out.set(m[1], fileAge(f) < STALE_MS);
+  // Also check config for known accounts
+  for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){
+    if(!out.has(acct)) out.set(acct, { connected: false, ...cfg });
   }
   return out;
 }
+
 function symbolsFor(acct){
   const syms = new Set();
-  const STALE_MS = 60 * 1000; // 60 seconds (symbols update every 10s)
-  for(const f of listFiles()){
-    if(fileAge(f) > STALE_MS) continue;
+  const STALE_MS = 60 * 1000;
+  const cfg = accountConfig.accounts[acct];
+  const subdir = cfg ? cfg.instance : null;
+  if(!subdir) return [];
+  for(const f of listFilesIn(subdir)){
+    if(fileAgeIn(subdir, f) > STALE_MS) continue;
     const m = f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$'));
     if(m) syms.add(m[1]);
     const p = f.match(new RegExp('^positions_'+acct+'_(.+)\\.json$'));
@@ -54,23 +84,44 @@ function symbolsFor(acct){
   }
   return Array.from(syms);
 }
-function serverOffset(acct){ const st=readJson('state_'+acct+'.json'); return (st&&typeof st.serverOffset==='number')?st.serverOffset:0; }
+
+function serverOffset(acct){
+  const cfg = accountConfig.accounts[acct];
+  if(!cfg) return 0;
+  const st = readJsonIn(cfg.instance, 'state_'+acct+'.json');
+  return (st && typeof st.serverOffset==='number') ? st.serverOffset : 0;
+}
 
 function pumpCommands(){
   const accounts = discoverAccounts();
-  for(const [acct, connected] of accounts){
-    if(!connected) continue;
-    const q = commandQueues.get(acct); if(!q||!q.length) continue;
-    const fname='command_'+acct+'.json';
-    if(fs.existsSync(path.join(EA_DIR,fname))) continue;
-    atomicWrite(fname, q.shift());
+  for(const [acct, info] of accounts){
+    if(!info.connected) continue;
+    const cfg = accountConfig.accounts[acct];
+    if(!cfg || !cfg.tradeable) continue; // Skip monitoring-only accounts
+    const q = commandQueues.get(acct); if(!q || !q.length) continue;
+    const fname = 'command_'+acct+'.json';
+    if(fs.existsSync(path.join(EA_DIR, cfg.instance, fname))) continue;
+    atomicWriteIn(cfg.instance, fname, q.shift());
   }
 }
 setInterval(pumpCommands, 500);
 
-app.get('/api/debug/files', (req,res)=> res.json(listFiles()));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
-app.get('/api/accounts', (req, res) => { const a=discoverAccounts(); res.json(Array.from(a.entries()).map(([id,connected])=>({id,connected}))); });
+app.get('/api/accounts', (req, res) => {
+  const discovered = discoverAccounts();
+  const out = [];
+  for(const [acct, info] of discovered){
+    const cfg = accountConfig.accounts[acct] || {};
+    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: cfg.instance || info.instance });
+  }
+  res.json(out);
+});
+app.get('/api/account-config', (req, res) => res.json(accountConfig));
+app.post('/api/account-config', (req, res) => {
+  accountConfig = Object.assign(accountConfig, req.body);
+  saveJson('accounts.json', accountConfig);
+  res.json(accountConfig);
+});
 app.get('/api/symbols', (req, res) => { const {accountId}=req.query; res.json(accountId?symbolsFor(accountId):[]); });
 app.get('/api/mode', (req, res) => res.json(modeState));
 app.post('/api/mode', (req, res) => { modeState.mode=(req.body.mode==='auto')?'auto':'semi'; saveJson('mode.json', modeState); res.json(modeState); });
@@ -91,36 +142,61 @@ app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.
 
 function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ const kb={inline_keyboard:[[{text:'✅ Execute',callback_data:'EXEC:'+s.id},{text:'✋ Dismiss',callback_data:'LEAVE:'+s.id}]]}; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:'🚨 Aegis suggestion ['+instrument+']\n'+text,reply_markup:kb})}).catch(()=>{}); } return s; }
 app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.status==='PENDING')||null));
-app.post('/api/suggestion/:id/execute', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); const acct=req.body.accountId||'502563413'; const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s}); });
+app.post('/api/suggestion/:id/execute', (req,res)=>{
+  const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'});
+  const acct=req.body.accountId||'502563413';
+  const cfg = accountConfig.accounts[acct];
+  if(!cfg || !cfg.tradeable) return res.status(403).json({error:'Account is monitoring-only'});
+  const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()};
+  const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s});
+});
 app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed',suggestion:s}); });
-app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; res.json(readJson('command_result_'+(accountId||'502563413')+'.json')); });
+app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; const cfg=accountConfig.accounts[accountId||'502563413']; res.json(cfg?readJsonIn(cfg.instance,'command_result_'+(accountId||'502563413')+'.json'):null); });
 
 app.get('/api/commands', (req,res)=>{ const {accountId,lastId}=req.query; if(!accountId) return res.status(400).json({error:'accountId required'}); const q=commandQueues.get(accountId)||[]; res.json(q.find(c=>c.id>(lastId||'0'))||{}); });
-app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'}); const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command}); });
+app.post('/api/commands', (req,res)=>{
+  const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'});
+  const cfg = accountConfig.accounts[accountId];
+  if(!cfg || !cfg.tradeable) return res.status(403).json({error:'Account is monitoring-only'});
+  const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()};
+  const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command});
+});
 
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId='502563413'}=req.query;
+  const cfg=accountConfig.accounts[accountId];
+  if(!cfg) return res.json({symbol,tf,source:'none',serverOffset:0,candles:[]});
   const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json';
-  const data=readJson(fname);
+  const data=readJsonIn(cfg.instance, fname);
   let candles=null;
   if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
-  if(candles&&candles.length) return res.json({symbol,tf,source:fileAge(fname)<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
-  if(!fs.existsSync(path.join(EA_DIR,'candlereq_'+accountId+'.json'))) atomicWrite('candlereq_'+accountId+'.json',{symbol,tf,count:300,id:Date.now().toString()});
+  if(candles&&candles.length) return res.json({symbol,tf,source:fileAgeIn(cfg.instance,fname)<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
+  if(!fs.existsSync(path.join(EA_DIR,cfg.instance,'candlereq_'+accountId+'.json'))) atomicWriteIn(cfg.instance,'candlereq_'+accountId+'.json',{symbol,tf,count:300,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',serverOffset:serverOffset(accountId),candles:[]});
 });
 
-function mergeFiles(prefix,acct){ let out=[]; for(const f of listFiles()){ if(!f.startsWith(prefix+acct+'_')&&!f.startsWith(prefix+acct+'.')) continue; if(!f.startsWith(prefix)) continue; const j=readJson(f); if(Array.isArray(j)) out=out.concat(j); } return out; }
+function mergeFiles(prefix,acct){
+  const cfg=accountConfig.accounts[acct]; if(!cfg) return [];
+  let out=[];
+  for(const f of listFilesIn(cfg.instance)){
+    if(!f.startsWith(prefix+acct+'_')) continue;
+    const j=readJsonIn(cfg.instance, f); if(Array.isArray(j)) out=out.concat(j);
+  }
+  return out;
+}
 app.get('/api/positions', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('positions_',accountId)); });
 app.get('/api/orders', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('orders_',accountId)); });
 
 app.get('/api/gates', (req,res)=>{
   const {accountId='502563413'}=req.query;
-  const st=readJson('state_'+accountId+'.json');
+  const cfg=accountConfig.accounts[accountId];
+  if(!cfg) return res.json({connected:false,gates:{}});
+  const st=readJsonIn(cfg.instance,'state_'+accountId+'.json');
   if(!st) return res.json({connected:false,gates:{}});
   const eq=st.equity||0, ml=st.marginLevel||0, open=st.openOrders||0;
   const maxLotsND=Math.floor(eq/500)*0.01, maxLotsGold=Math.floor(eq/750)*0.01;
   let ms='safe'; if(ml<500)ms='danger'; else if(ml<1000)ms='warning'; else if(ml>=2000)ms='very-safe';
-  res.json({connected:true,equity:eq,marginLevel:ml,openOrders,maxLotsND,maxLotsGold,marginStatus:ms,serverOffset:st.serverOffset||0,gates:{systemActive:modeState.strategy.engineRunning!==false,algoOn:modeState.strategy.engineRunning!==false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
+  res.json({connected:true,equity:eq,marginLevel:ml,openOrders,maxLotsND,maxLotsGold,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,gates:{systemActive:modeState.strategy.engineRunning!==false,algoOn:modeState.strategy.engineRunning!==false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
 app.post('/api/suggestion/demo', (req,res)=> res.json(makeSuggestion(req.body.text||'Demo suggestion', req.body.instrument||'.ND-')));

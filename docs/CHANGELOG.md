@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0] - 2026-11-27
+### Added
+- Multi-instance architecture: bridge scans 5 subdirs (default/uat/ct/fct/pct) for EA files.
+- Per-account config with `tradeable` flag (monitoring-only accounts hide order buttons).
+- Account dropdown shows all 5 accounts with lock icon for monitoring-only.
+- Legacy file cleanup (deletes old files without account prefix).
+- EA copied to all 5 MT4 instances' Experts folders.
+### Notes
+- Roadmap: v0.16.0 adds real gates() math, Telegram margin alerts, EA config polling.
+- 3535482 (CT Follower) is monitoring-only by default.
+
+# Changelog
+
 ## [0.14.6] - 2026-11-27
 ### Fixed
 - Tightened symbol freshness filter from 5 min to 60s (symbols vanish quickly after EA removal).
