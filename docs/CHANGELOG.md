@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.3] - 2026-11-27
+### Fixed
+- Suggestion banner CSS: added [hidden] rule to prevent display:flex from overriding hidden attribute (banner now only shows when recommendation exists).
+- Account ID field: changed from free text input to dropdown list populated from /api/accounts endpoint.
+- Dropdown defaults to last selected account (stored in localStorage).
+
+# Changelog
+
 ## [0.13.2] - 2026-11-27
 ### Fixed
 - Banner CSS: added [hidden] rule to prevent display:flex from overriding hidden attribute.

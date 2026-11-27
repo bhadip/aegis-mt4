@@ -11,6 +11,7 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 2rem; h
 header h1 { font-size: 1.5rem; font-weight: 800; }
 header h1 span { color: var(--green); font-family: monospace; font-size: 1rem; }
 #account-status { font-size: 0.85rem; color: var(--text-dim); }
+.suggestion-banner[hidden] { display: none !important; }
 .suggestion-banner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; background: linear-gradient(90deg, rgba(245,158,11,0.15), rgba(239,68,68,0.1)); border-bottom: 1px solid #f59e0b; }
 .suggestion-text { font-size: 0.9rem; font-weight: 600; }
 .suggestion-actions { display: flex; gap: 0.5rem; }

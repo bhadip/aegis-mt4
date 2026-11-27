@@ -15,6 +15,7 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 const commandQueues = new Map();
+let knownAccounts = new Set(['502563413']);
 const suggestions = [];
 let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
@@ -24,7 +25,7 @@ try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.joi
 try { eaConfig = Object.assign(eaConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'ea-config.json'),'utf8'))); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
-function readJson(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
+function readJson(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return null; const d=JSON.parse(fs.readFileSync(p,'utf8')); if(d&&d.accountId) knownAccounts.add(d.accountId); return d; } catch(e){ return null; } }  }
 function fileAge(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return Infinity; return Date.now()-fs.statSync(p).mtimeMs; } catch(e){ return Infinity; } }
 function atomicWrite(name, obj){ try { const tmp=path.join(EA_DIR,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,name)); } catch(e){ console.error('atomicWrite', e.message); } }
 function listPrefix(prefix){ try { return fs.readdirSync(EA_DIR).filter(f=>f.startsWith(prefix) && f.endsWith('.json')); } catch(e){ return []; } }
@@ -37,6 +38,7 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
+app.get('/api/accounts', (req, res) => res.json(Array.from(knownAccounts)));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/mode', (req, res) => res.json(modeState));
 app.post('/api/mode', (req, res) => { modeState.mode = (req.body.mode==='auto')?'auto':'semi'; saveJson('mode.json', modeState); res.json(modeState); });
