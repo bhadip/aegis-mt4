@@ -122,6 +122,22 @@ The EA uses a **tmp → rename** pattern to prevent torn reads:
 
 The bridge only reads the final `.json` file.
 
+
+## Technical Analysis & S/R Levels
+
+The dashboard calculates Support and Resistance levels using a hybrid **Price-Action & Pivot** methodology, specifically tuned for ND100 and XAUUSD day/swing trading.
+
+| Level | Method | Line Style | Strategic Role |
+| :--- | :--- | :--- | :--- |
+| **S1 / R1** | **Prior Day Low / High (PDL/PDH)** | **Solid** | **Liquidity Sweeps:** Primary zones where stop-losses cluster. Used for M15 wick rejection triggers. |
+| **S2 / R2** | **Classic Daily Pivot S1/R1** | **Dashed** | **Intraday Targets:** Mean-reversion zones. Often act as TP1/TP2 after a liquidity sweep. |
+| **S3 / R3** | **Classic Daily Pivot S2/R2** | **Dotted** | **Invalidation/Extended:** Secondary structural walls. Used for extended swing targets or invalidation checks. |
+
+**Calculation Logic:**
+- **Pivots:** Calculated from the prior completed daily candle: `P = (H+L+C)/3`, `R1 = 2P - L`, `S1 = 2P - H`, etc.
+- **Fallback:** If prior day data is missing (e.g., weekend gaps), the system falls back to the min/max of the last 50 candles with a 20% offset.
+- **BL/TP Guidance:** The Buy-Limit and Take Profit inputs automatically default to S1 and R1 respectively to provide immediate, actionable guidance for Semi-Autonomous execution.
+
 ## Version History
 
 See [CHANGELOG.md](docs/CHANGELOG.md) for detailed release notes.
