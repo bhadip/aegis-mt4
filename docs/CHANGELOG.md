@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1] - 2026-11-27
+### Fixed
+- Rewrote app.js cleanly (no fragile string replacements) to fix 'Connecting...' hang caused by JS syntax error.
+- Renamed 'Skip' button to 'Dismiss' (clearer intent).
+- Retained all v0.13.0 features: multi-TF writes, race guard, clear-on-empty, crosshair overlay.
+
+# Changelog
+
 ## [0.13.0] - 2026-11-27
 ### Added
 - EA now writes ALL timeframes (M1,M5,M15,M30,H1,H4,D1,W1,MN) for its symbol every 10s, so any TF in the dropdown resolves to real data for an attached symbol.
