@@ -4,12 +4,21 @@ services:
     image: aegis-mt4:latest
     container_name: aegis-mt4
     restart: unless-stopped
-    network_mode: host
+    ports:
+      - "8765:8765"
     env_file:
       - .env
     volumes:
       - aegis-data:/app/bridge/data
+      - "/home/tom/docker/mt4-server/config/.wine/drive_c/Program Files (x86)/MetaTrader 4 - UAT/MQL4/Files:/app/bridge/ea_files"
+    networks:
+      - mt4-server_default
     labels:
-      io.aegis.version: "0.1.2"
+      io.aegis.version: "0.12.4"
+
 volumes:
   aegis-data:
+
+networks:
+  mt4-server_default:
+    external: true

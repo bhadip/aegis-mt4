@@ -1,0 +1,15 @@
+services:
+  aegis-mt4:
+    build: .
+    image: aegis-mt4:latest
+    container_name: aegis-mt4
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - aegis-data:/app/bridge/data
+    labels:
+      io.aegis.version: "0.1.2"
+volumes:
+  aegis-data:

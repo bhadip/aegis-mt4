@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.4] - 2026-11-27
+### Added
+- File-transport IPC replacing WebRequest (Wine WinINet cannot open sockets in this prefix, even to localhost -> 5200).
+- Atomic tmp->rename writes (EA state.json/positions_<Sym>.json/orders_<Sym>.json/candles_<Sym>_<TF>.json; bridge command.json/candlereq.json) to prevent torn reads.
+- Single in-flight command pump (bridge queues; EA consumes by delete) prevents double-execution.
+- /api/positions & /api/orders now merge real per-symbol files (replaces mock/placeholder).
+- /api/command/result exposes EA execution result (id/ticket/error).
+- Shared volume: MT4 MQL4/Files <-> bridge /app/bridge/ea_files (MT4 compose unchanged; host dir chowned 911).
+### Notes
+- WebRequest/socat/wininet no longer needed for the EA. Mock candles fully removed (source:'none' + banner).
+- Symbols without an attached EA won't appear in positions (documented).
+
+# Changelog
+
 ## [0.12.2] - 2026-11-26
 ### Fixed
 - Replaced non-existent MQL4 `AccountMarginLevel()` with computed Equity/Margin*100 (sentinel 100000 when margin=0).
