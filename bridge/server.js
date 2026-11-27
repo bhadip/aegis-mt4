@@ -67,7 +67,7 @@ app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!ac
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId}=req.query;
   const fname='candles_'+symbol+'_'+tf+'.json';
-  const data=readJson(fname);
+  const raw=readJson(fname); const data=Array.isArray(raw)?{candles:raw}:(raw||null);
   if(data && Array.isArray(data.candles) && data.candles.length){
     const age=fileAge(fname);
     return res.json({symbol,tf,source: age<60000?'mt4':'mt4-stale', candles:data.candles});

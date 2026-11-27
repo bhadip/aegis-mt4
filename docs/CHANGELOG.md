@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.5] - 2011-11-27
+### Fixed
+- Candles reader now accepts the bare-array JSON the EA writes (was expecting a wrapped {candles:[...]} object, causing /api/candles to return source:'none' even though candles_*.json files existed). Positions/orders were unaffected because mergeFiles already checks Array.isArray directly.
+
+# Changelog
+
 ## [0.12.4] - 2026-11-27
 ### Added
 - File-transport IPC replacing WebRequest (Wine WinINet cannot open sockets in this prefix, even to localhost -> 5200).
