@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.4] - 2026-11-27
+### Fixed
+- Rewrote bridge/server.js cleanly (no fragile string replacements) to fix container unhealthy crash from v0.13.3.
+- Retained all v0.13.3 features: /api/accounts endpoint, knownAccounts tracking, suggestion banner hidden CSS, account ID dropdown.
+
+# Changelog
+
 ## [0.13.3] - 2026-11-27
 ### Fixed
 - Suggestion banner CSS: added [hidden] rule to prevent display:flex from overriding hidden attribute (banner now only shows when recommendation exists).

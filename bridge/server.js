@@ -15,8 +15,8 @@ const app = express();
 app.use(express.json({ limit: '2mb' }));
 
 const commandQueues = new Map();
-let knownAccounts = new Set(['502563413']);
 const suggestions = [];
+const knownAccounts = new Set(['502563413']);
 let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
 let eaConfig = { baseLot: 0.01, gridDistance: 100, equityMultiplier: 1000, gridMin: 50, gridMax: 300, gridStepPct: 25, athThrPct: 0.15, tpMin: 10, tpMax: 120, tier1Mult: 0.1, tierStep: 0.2 };
@@ -25,7 +25,15 @@ try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.joi
 try { eaConfig = Object.assign(eaConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'ea-config.json'),'utf8'))); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
-function readJson(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return null; const d=JSON.parse(fs.readFileSync(p,'utf8')); if(d&&d.accountId) knownAccounts.add(d.accountId); return d; } catch(e){ return null; } }  }
+function readJson(name){
+    try {
+        const p = path.join(EA_DIR, name);
+        if (!fs.existsSync(p)) return null;
+        const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (d && d.accountId) knownAccounts.add(d.accountId);
+        return d;
+    } catch(e){ return null; }
+}
 function fileAge(name){ try { const p=path.join(EA_DIR,name); if(!fs.existsSync(p)) return Infinity; return Date.now()-fs.statSync(p).mtimeMs; } catch(e){ return Infinity; } }
 function atomicWrite(name, obj){ try { const tmp=path.join(EA_DIR,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,name)); } catch(e){ console.error('atomicWrite', e.message); } }
 function listPrefix(prefix){ try { return fs.readdirSync(EA_DIR).filter(f=>f.startsWith(prefix) && f.endsWith('.json')); } catch(e){ return []; } }
@@ -38,8 +46,8 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
-app.get('/api/accounts', (req, res) => res.json(Array.from(knownAccounts)));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
+app.get('/api/accounts', (req, res) => res.json(Array.from(knownAccounts)));
 app.get('/api/mode', (req, res) => res.json(modeState));
 app.post('/api/mode', (req, res) => { modeState.mode = (req.body.mode==='auto')?'auto':'semi'; saveJson('mode.json', modeState); res.json(modeState); });
 app.post('/api/strategy', (req, res) => { modeState.strategy = Object.assign({}, modeState.strategy, req.body.strategy||{}); saveJson('mode.json', modeState); res.json(modeState); });
@@ -57,7 +65,7 @@ async function scanInstrument(instrument){
 }
 app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.json({enabled:false,scans:[]}); const [a,b]=await Promise.all([scanInstrument('.ND-'),scanInstrument('XAUUSD')]); res.json({enabled:true,scans:[a,b]}); });
 
-function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ const kb={inline_keyboard:[[{text:'✅ Execute',callback_data:'EXEC:'+s.id},{text:'✋ Leave It',callback_data:'LEAVE:'+s.id}]]}; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:'🚨 Aegis suggestion ['+instrument+']\n'+text,reply_markup:kb})}).catch(()=>{}); } return s; }
+function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ const kb={inline_keyboard:[[{text:'✅ Execute',callback_data:'EXEC:'+s.id},{text:'✋ Dismiss',callback_data:'LEAVE:'+s.id}]]}; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:'🚨 Aegis suggestion ['+instrument+']\n'+text,reply_markup:kb})}).catch(()=>{}); } return s; }
 app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.status==='PENDING')||null));
 app.post('/api/suggestion/:id/execute', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); const cmd={id:(Date.now()+1).toString(),accountId:req.body.accountId||'502563413',action:'OPEN',symbol:s.instrument,type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(cmd.accountId)||[]; q.push(cmd); commandQueues.set(cmd.accountId,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s}); });
 app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed',suggestion:s}); });
@@ -69,10 +77,13 @@ app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!ac
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId}=req.query;
   const fname='candles_'+symbol+'_'+tf+'.json';
-  const raw=readJson(fname); const data=Array.isArray(raw)?{candles:raw}:(raw||null);
-  if(data && Array.isArray(data.candles) && data.candles.length){
+  const data=readJson(fname);
+  let candles=null;
+  if(Array.isArray(data)) candles=data;
+  else if(data && Array.isArray(data.candles)) candles=data.candles;
+  if(candles && candles.length){
     const age=fileAge(fname);
-    return res.json({symbol,tf,source: age<60000?'mt4':'mt4-stale', candles:data.candles});
+    return res.json({symbol,tf,source: age<60000?'mt4':'mt4-stale', candles});
   }
   if(!fs.existsSync(path.join(EA_DIR,'candlereq.json'))) atomicWrite('candlereq.json',{symbol,tf,count:300,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',candles:[]});
