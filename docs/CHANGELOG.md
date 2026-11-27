@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.5] - 2026-11-28
+### Fixed
+- **Full app.js rewrite** to resolve syntax errors from partial replacements.
+- **PDH/PDL + Daily Pivots S/R**: S1/R1 (Solid) = Prior Day Low/High; S2/R2 (Dashed) = Pivot S1/R1; S3/R3 (Dotted) = Pivot S2/R2.
+- **Cache-busted** to v0.16.5.
+
+# Changelog
+
 ## [0.16.4] - 2026-11-28
 ### Fixed
 - **R3 below current price bug**: Fixed by filtering swing points to only include levels above/below current price.
