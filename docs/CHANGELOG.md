@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0] - 2026-11-27
+### Added
+- Per-account file transport (state_<acct>.json, candles_<acct>_<sym>_<tf>.json, command_<acct>.json, …) — fixes cross-account file clobbering when multiple EAs share the Files dir.
+- Account dropdown auto-populated from discovered EAs (with offline flag); remembers last selection (localStorage).
+- Symbol dropdown auto-populated from attached EAs per account (answers: yes, dashboard adjusts to what's attached).
+- Broker-server-time correction: EA writes serverOffset (TimeCurrent-TimeGMT); web subtracts it so chart axis + pattern times display true UTC → correct SGT.
+### Notes
+- Roadmap: real gates() math + Telegram margin alerts + EA config polling moved to v0.15.0.
+- One MT4 terminal = one real login account; set InpAccountId to match each terminal's login.
+
+# Changelog
+
 ## [0.13.4] - 2026-11-27
 ### Fixed
 - Rewrote bridge/server.js cleanly (no fragile string replacements) to fix container unhealthy crash from v0.13.3.

@@ -23,7 +23,7 @@
         <div class="suggestion-text" id="suggestion-text"></div>
         <div class="suggestion-actions">
             <button id="sugg-execute" class="btn-exec" onclick="executeSuggestion()">✅ Execute</button>
-            <button id="sugg-leave" class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button>
+            <button id="sugg-dismiss" class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button>
         </div>
     </div>
     <div id="no-data-banner" class="no-data-banner" hidden>
@@ -48,10 +48,10 @@
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
-                <label title="Future: multi-account support. Currently, EA writes files based on its own InpAccountId input.">MT4 Account ID</label>
-                <select id="account-id-select" style="margin-bottom:0.5rem;"><option value="502563413">502563413</option></select>
-                <label>Symbol</label>
-                <select id="symbol-select"><option value=".ND-">.ND-</option><option value="XAUUSD">XAUUSD</option></select>
+                <label title="Accounts discovered from connected EAs (state_<acct>.json)">MT4 Account ID</label>
+                <select id="account-id-select" style="margin-bottom:0.5rem;"></select>
+                <label>Symbol <span class="hint-inline">(from attached EAs)</span></label>
+                <select id="symbol-select"></select>
                 <label>Timeframe</label>
                 <select id="tf-select"><option value="M1">M1</option><option value="M5">M5</option><option value="M15">M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option><option value="D1">D1</option><option value="W1">W1</option><option value="MN1">MN</option></select>
                 <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label>
@@ -112,14 +112,11 @@
                 </div>
                 <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
             </div>
-            <div class="panel" id="ea-config-panel">
+            <div class="panel">
                 <h3>EA Configuration</h3>
-                <label>Base Lot Size</label>
-                <input type="number" id="ea-base-lot" step="0.01" min="0.01" value="0.01">
-                <label>Grid Distance (fallback, pts)</label>
-                <input type="number" id="ea-grid-dist" step="1" min="10" value="100">
-                <label>Equity Multiplier</label>
-                <input type="number" id="ea-equity-mult" step="100" min="100" value="1000">
+                <label>Base Lot Size</label><input type="number" id="ea-base-lot" step="0.01" min="0.01" value="0.01">
+                <label>Grid Distance (fallback, pts)</label><input type="number" id="ea-grid-dist" step="1" min="10" value="100">
+                <label>Equity Multiplier</label><input type="number" id="ea-equity-mult" step="100" min="100" value="1000">
                 <h4 style="margin-top:1rem; color:var(--accent);">Formula Tuning</h4>
                 <label>Grid Min</label><input type="number" id="ea-grid-min" step="1" value="50">
                 <label>Grid Max</label><input type="number" id="ea-grid-max" step="1" value="300">
@@ -152,7 +149,7 @@
         </aside>
         <section class="chart-container">
             <div id="chart"></div>
-    <div id="crosshair-legend" class="crosshair-legend"></div>
+            <div id="crosshair-legend" class="crosshair-legend"></div>
             <div class="chart-legend" id="chart-legend"></div>
         </section>
     </main>

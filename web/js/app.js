@@ -2,22 +2,16 @@
 let chart, candleSeries, blLine = null, tpLine = null, supportLine = null, resistanceLine = null;
 let highTrendSeries = null, lowTrendSeries = null;
 let colors = { buyLimit: '#06b6d4', tp: '#eab308', support: '#8b5cf6', resistance: '#ec4899', highTrend: '#f97316', lowTrend: '#14b8a6' };
-let chartMode = 'overview';
-let tradingMode = 'semi';
-let currentAccountId = '502563413';
-
+let chartMode = 'overview', tradingMode = 'semi';
+let currentAccountId = localStorage.getItem('lastAccountId') || '502563413';
 let isDrawing = false, drawMode = null;
 let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
-let suggestedBL = 15280, suggestedTP = 15440;
-let blPrice = 15280, tpPrice = 15440;
-let dragTarget = null;
-const GRAB_PX = 10;
+let suggestedBL = 15280, suggestedTP = 15440, blPrice = 15280, tpPrice = 15440;
+let dragTarget = null; const GRAB_PX = 10;
 let currentSuggestion = null;
-let currentSymbol = '.ND-';
-let currentTF = 'H1';
-let initialLoad = true;
-let loadSeq = 0;
+let currentSymbol = '', currentTF = 'M15';
+let initialLoad = true, loadSeq = 0, serverOffset = 0;
 
 const PATTERN_INFO = {
     'Doji':'Open and close nearly equal - market indecision.','Hammer':'Long lower wick, small body after a downtrend - bullish reversal.',
@@ -47,8 +41,7 @@ function getSplinePoints(points) {
         const span = (idxs[k + 1] - idxs[k]) || 1;
         const t = (i - idxs[k]) / span, t2 = t * t, t3 = t2 * t;
         const q0 = -t3 + 2 * t2 - t, q1 = 3 * t3 - 5 * t2 + 2, q2 = -3 * t3 + 4 * t2 + t, q3 = t3 - t2;
-        const value = 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value);
-        out.push({ time: base + i * barInterval, value });
+        out.push({ time: base + i * barInterval, value: 0.5 * (q0 * p0.value + q1 * p1.value + q2 * p2.value + q3 * p3.value) });
     }
     return out;
 }
@@ -118,8 +111,6 @@ async function init() {
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
-    
-    // Crosshair price overlay
     chart.subscribeCrosshairMove(param => {
         const legend = document.getElementById('crosshair-legend');
         if (!legend) return;
@@ -132,23 +123,38 @@ async function init() {
         legend.style.left = Math.min(param.point.x + 24, rect.width - 130) + 'px';
         legend.style.top = Math.max(param.point.y - 36, 10) + 'px';
     });
-
-    const accInput = document.getElementById('account-id-input');
-    if (accInput) {
-        currentAccountId = accInput.value;
-        accInput.addEventListener('change', () => { currentAccountId = accInput.value; loadCandles(); loadPositions(); loadOrders(); });
-    }
-
     wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupEAConfig(); initTooltip(); initDrag();
-    await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
-    pollSuggestion(); setInterval(pollSuggestion, 5000);
-    setInterval(loadCandles, 5000);
-    setInterval(loadGates, 5000);
+    await loadAccounts(); await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
+    pollSuggestion(); setInterval(pollSuggestion, 5000); setInterval(loadCandles, 5000); setInterval(loadGates, 5000); setInterval(loadAccounts, 15000);
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
-function setupSidebar() { const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop'); const open = () => { sb.classList.add('open'); bd.classList.add('active'); }; const close = () => { sb.classList.remove('open'); bd.classList.remove('active'); }; document.getElementById('sidebar-toggle').addEventListener('click', () => sb.classList.contains('open') ? close() : open()); document.getElementById('sidebar-close').addEventListener('click', close); bd.addEventListener('click', close); }
+async function loadAccounts() {
+    try {
+        const accounts = await (await fetch('/api/accounts')).json();
+        const select = document.getElementById('account-id-select');
+        if (!select || !accounts.length) return;
+        const prev = select.value || currentAccountId;
+        select.innerHTML = accounts.map(a => `<option value="${a.id}">${a.id}${a.connected ? '' : ' (offline)'}</option>`).join('');
+        const last = localStorage.getItem('lastAccountId');
+        const chosen = accounts.find(a => a.id === prev) ? prev : (accounts.find(a => a.id === last) ? last : (accounts.find(a => a.connected) || accounts[0]).id);
+        select.value = chosen;
+        if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); }
+    } catch (e) { console.error(e); }
+}
+async function loadSymbols() {
+    try {
+        const syms = await (await fetch('/api/symbols?accountId=' + currentAccountId)).json();
+        const select = document.getElementById('symbol-select');
+        if (!select) return;
+        const prev = select.value || currentSymbol;
+        select.innerHTML = (syms.length ? syms : ['.ND-']).map(s => `<option value="${s}">${s}</option>`).join('');
+        currentSymbol = syms.includes(prev) ? prev : (syms[0] || '.ND-');
+        select.value = currentSymbol;
+    } catch (e) { console.error(e); }
+}
 
+function setupSidebar() { const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop'); const open = () => { sb.classList.add('open'); bd.classList.add('active'); }; const close = () => { sb.classList.remove('open'); bd.classList.remove('active'); }; document.getElementById('sidebar-toggle').addEventListener('click', () => sb.classList.contains('open') ? close() : open()); document.getElementById('sidebar-close').addEventListener('click', close); bd.addEventListener('click', close); }
 function setupModeSwitch() {
     document.getElementById('mode-semi').addEventListener('click', () => setTradingMode('semi'));
     document.getElementById('mode-auto').addEventListener('click', () => setTradingMode('auto'));
@@ -166,77 +172,31 @@ function setTradingMode(mode, persist = true) {
     document.getElementById('semi-patterns').hidden = !semi;
     if (persist) fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
 }
-
 function setupNews() {
     document.getElementById('news-enable').addEventListener('click', () => { document.getElementById('news-enable').classList.add('active'); document.getElementById('news-disable').classList.remove('active'); });
     document.getElementById('news-disable').addEventListener('click', () => { document.getElementById('news-disable').classList.add('active'); document.getElementById('news-enable').classList.remove('active'); });
     document.getElementById('news-save').addEventListener('click', saveNewsConfig);
     document.getElementById('news-scan-now').addEventListener('click', runNewsScan);
 }
-async function loadNewsConfig() { try { const c = await (await fetch('/api/news/config')).json(); document.getElementById('news-schedule').value = c.scheduleMin; document.getElementById('news-keywords').value = (c.keywords || []).join(','); document.getElementById('news-rss-nd').value = (c.feeds['.ND-'] || [''])[0]; document.getElementById('news-rss-gold').value = (c.feeds['XAUUSD'] || [''])[0]; document.getElementById('news-tg').checked = !!c.telegramAlert; document.getElementById('news-enable').classList.toggle('active', c.enabled); document.getElementById('news-disable').classList.toggle('active', !c.enabled); } catch (e) { console.error(e); } }
 async function saveNewsConfig() { const body = { enabled: document.getElementById('news-enable').classList.contains('active'), scheduleMin: parseInt(document.getElementById('news-schedule').value), keywords: document.getElementById('news-keywords').value.split(',').map(s => s.trim()).filter(Boolean), telegramAlert: document.getElementById('news-tg').checked, feeds: { '.ND-': [document.getElementById('news-rss-nd').value], 'XAUUSD': [document.getElementById('news-rss-gold').value] } }; await fetch('/api/news/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); runNewsScan(); }
 async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD…</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '• ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
-
 function setupEAConfig() {
-    document.getElementById('ea-apply').addEventListener('click', async () => {
-        const config = {
-            baseLot: parseFloat(document.getElementById('ea-base-lot').value),
-            gridDistance: parseInt(document.getElementById('ea-grid-dist').value),
-            equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value),
-            gridMin: parseInt(document.getElementById('ea-grid-min').value),
-            gridMax: parseInt(document.getElementById('ea-grid-max').value),
-            gridStepPct: parseInt(document.getElementById('ea-grid-step').value),
-            athThrPct: parseFloat(document.getElementById('ea-ath-thr').value),
-            tpMin: parseInt(document.getElementById('ea-tp-min').value),
-            tpMax: parseInt(document.getElementById('ea-tp-max').value),
-            tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value),
-            tierStep: parseFloat(document.getElementById('ea-tier-step').value)
-        };
-        await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) });
-        alert('EA config applied. EA will pick up on next poll.');
-    });
-    document.getElementById('ea-save-default').addEventListener('click', async () => {
-        const config = {
-            baseLot: parseFloat(document.getElementById('ea-base-lot').value),
-            gridDistance: parseInt(document.getElementById('ea-grid-dist').value),
-            equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value),
-            gridMin: parseInt(document.getElementById('ea-grid-min').value),
-            gridMax: parseInt(document.getElementById('ea-grid-max').value),
-            gridStepPct: parseInt(document.getElementById('ea-grid-step').value),
-            athThrPct: parseFloat(document.getElementById('ea-ath-thr').value),
-            tpMin: parseInt(document.getElementById('ea-tp-min').value),
-            tpMax: parseInt(document.getElementById('ea-tp-max').value),
-            tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value),
-            tierStep: parseFloat(document.getElementById('ea-tier-step').value)
-        };
-        await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) });
-        alert('Saved as default.');
-    });
+    const cfg = () => ({ baseLot: parseFloat(document.getElementById('ea-base-lot').value), gridDistance: parseInt(document.getElementById('ea-grid-dist').value), equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value), gridMin: parseInt(document.getElementById('ea-grid-min').value), gridMax: parseInt(document.getElementById('ea-grid-max').value), gridStepPct: parseInt(document.getElementById('ea-grid-step').value), athThrPct: parseFloat(document.getElementById('ea-ath-thr').value), tpMin: parseInt(document.getElementById('ea-tp-min').value), tpMax: parseInt(document.getElementById('ea-tp-max').value), tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value), tierStep: parseFloat(document.getElementById('ea-tier-step').value) });
+    document.getElementById('ea-apply').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('EA config applied. EA will pick up on next poll (v0.15.0).'); });
+    document.getElementById('ea-save-default').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('Saved as default.'); });
 }
-async function loadEAConfig() { try { const c = await (await fetch('/api/ea-config')).json(); document.getElementById('ea-base-lot').value = c.baseLot; document.getElementById('ea-grid-dist').value = c.gridDistance; document.getElementById('ea-equity-mult').value = c.equityMultiplier; document.getElementById('ea-grid-min').value = c.gridMin; document.getElementById('ea-grid-max').value = c.gridMax; document.getElementById('ea-grid-step').value = c.gridStepPct; document.getElementById('ea-ath-thr').value = c.athThrPct; document.getElementById('ea-tp-min').value = c.tpMin; document.getElementById('ea-tp-max').value = c.tpMax; document.getElementById('ea-tier1-mult').value = c.tier1Mult; document.getElementById('ea-tier-step').value = c.tierStep; } catch (e) { console.error(e); } }
-
 async function loadGates() {
     try {
         const r = await (await fetch('/api/gates?accountId=' + currentAccountId)).json();
         const el = document.getElementById('gates-display');
-        if (!r.connected) { el.innerHTML = '<p class="hint">EA not connected</p>'; return; }
+        if (!r.connected) { el.innerHTML = '<p class="hint">EA not connected for ' + currentAccountId + '</p>'; return; }
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ND100=${r.maxLotsND}, Gold=${r.maxLotsGold}</div><div>${badges}</div>`;
     } catch (e) { console.error(e); }
 }
-
 function pollSuggestion() { fetch('/api/suggestion/latest').then(r => r.json()).then(s => { const banner = document.getElementById('suggestion-banner'); if (s) { currentSuggestion = s; document.getElementById('suggestion-text').textContent = s.text; banner.hidden = false; } else { banner.hidden = true; currentSuggestion = null; } }).catch(() => {}); }
-
-window.executeSuggestion = function() {
-    if (!currentSuggestion) return;
-    fetch('/api/suggestion/' + currentSuggestion.id + '/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId }) })
-    .then(r => r.json()).then(() => { alert('Executed: action queued to MT4.'); document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
-};
-window.dismissSuggestion = function() {
-    if (!currentSuggestion) return;
-    fetch('/api/suggestion/' + currentSuggestion.id + '/dismiss', { method: 'POST' })
-    .then(() => { document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
-};
+window.executeSuggestion = function() { if (!currentSuggestion) return; fetch('/api/suggestion/' + currentSuggestion.id + '/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId }) }).then(r => r.json()).then(() => { alert('Executed: action queued to MT4.'); document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; }); };
+window.dismissSuggestion = function() { if (!currentSuggestion) return; fetch('/api/suggestion/' + currentSuggestion.id + '/dismiss', { method: 'POST' }).then(() => { document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; }); };
 
 function setupDrawing() {
     chart.subscribeClick((param) => { if (!isDrawing && window.innerWidth <= 768) { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-backdrop').classList.remove('active'); return; } if (!isDrawing || !param.point) return; const logical = chart.timeScale().coordinateToLogical(param.point.x); if (logical === null || logical === undefined) return; const idx = Math.round(logical); if (idx < 0 || candleData.length === 0) return; const price = candleSeries.coordinateToPrice(param.point.y); if (price === null) return; let time, value; if (idx < candleData.length) { const c = candleData[idx]; time = c.time; value = snapPrice(c, price, drawMode); } else { time = candleData[0].time + idx * barInterval; value = price; } const pt = { time, value }; if (drawMode === 'high') { userHighPoints.push(pt); userHighPoints.sort((a, b) => a.time - b.time); updateTrendSeries('high'); } else if (drawMode === 'low') { userLowPoints.push(pt); userLowPoints.sort((a, b) => a.time - b.time); updateTrendSeries('low'); } });
@@ -260,6 +220,7 @@ function wireUI() {
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
+    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); });
     document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
@@ -276,6 +237,7 @@ async function loadCandles() {
     try {
         const data = await (await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=' + tf + '&accountId=' + currentAccountId)).json();
         if (mySeq !== loadSeq) return;
+        serverOffset = data.serverOffset || 0;
         const hasData = data && Array.isArray(data.candles) && data.candles.length > 0;
         if (!hasData) {
             candleSeries.setData([]);
@@ -284,17 +246,17 @@ async function loadCandles() {
             if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
             if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
             noDataBanner.hidden = false;
-            setStatus('⚠ EA NOT CONNECTED — no live data for ' + symbol + ' ' + tf, true);
+            setStatus('⚠ EA NOT CONNECTED — no live data for ' + currentAccountId + ' ' + symbol + ' ' + tf, true);
             return;
         }
         noDataBanner.hidden = true;
-        candleData = data.candles;
+        candleData = data.candles.map(c => ({ ...c, time: c.time - serverOffset }));
         if (candleData.length >= 2) barInterval = candleData[1].time - candleData[0].time;
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
         if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
         if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
-        candleSeries.setData(data.candles);
+        candleSeries.setData(candleData);
         if (initialLoad) { chart.timeScale().fitContent(); initialLoad = false; }
         suggestedBL = parseFloat(document.getElementById('buy-limit').value) || 15280;
         suggestedTP = parseFloat(document.getElementById('take-profit').value) || 15440;
@@ -306,28 +268,15 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
-        setStatus('✅ Live MT4 candles [' + symbol + ' ' + tf + ']');
+        setStatus('✅ Live MT4 candles [' + currentAccountId + ' | ' + symbol + ' ' + tf + ']');
         document.getElementById('current-symbol').textContent = '[' + symbol + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
-
-async function loadPositions() { 
-    try { 
-        const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); 
-        document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; 
-    } catch (e) { console.error(e); } 
-}
-async function loadOrders() { 
-    try { 
-        const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); 
-        document.getElementById('orders-list').innerHTML = orders.length ? orders.map(o => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div><div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join('') : '<p class="hint">No pending orders.</p>'; 
-    } catch (e) { console.error(e); } 
-}
+async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }
+async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); document.getElementById('orders-list').innerHTML = orders.length ? orders.map(o => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div><div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join('') : '<p class="hint">No pending orders.</p>'; } catch (e) { console.error(e); } }
 
 window.focusTrade = function(ticket) { setMode('focus'); setStatus('Focus Mode: Trade #' + ticket, false); };
 function setMode(mode) { chartMode = mode; document.getElementById('mode-overview').classList.toggle('active', mode === 'overview'); document.getElementById('mode-focus').classList.toggle('active', mode === 'focus'); }
-
 async function placeOrder() { const symbol = document.getElementById('symbol-select').value; const bl = parseFloat(document.getElementById('buy-limit').value); const tp = parseFloat(document.getElementById('take-profit').value); let lots = parseFloat(document.getElementById('lot-size').value); if (confirm('Place BUY LIMIT on ' + symbol + ' at ' + bl + ' with TP ' + tp + ' and ' + lots + ' lots?')) { await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId, action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp }) }); document.getElementById('lot-size').value = 0.01; alert('Order queued for MT4. Lot size reset to 0.01.'); } }
-
 window.addEventListener('resize', () => chart && chart.applyOptions({ width: document.getElementById('chart').clientWidth, height: document.getElementById('chart').clientHeight }));
 init();
