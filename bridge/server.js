@@ -19,15 +19,7 @@ const suggestions = [];
 let modeState = { mode: 'semi', strategy: { name: 'default', riskPct: 1, maxLots: 0.10, dailyLossLimit: 2, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
 let eaConfig = { baseLot: 0.01, gridDistance: 100, equityMultiplier: 1000, gridMin: 50, gridMax: 300, gridStepPct: 25, athThrPct: 0.15, tpMin: 10, tpMax: 120, tier1Mult: 0.1, tierStep: 0.2 };
-let accountConfig = {
-  accounts: {
-    '4733209': { name: 'Default', tradeable: true, instance: 'default' },
-    '502563413': { name: 'UAT', tradeable: true, instance: 'uat' },
-    '502575282': { name: 'FCT', tradeable: true, instance: 'fct' },
-    '3535549': { name: 'PCT (Provider)', tradeable: true, instance: 'pct' },
-    '3535482': { name: 'CT (Follower)', tradeable: false, instance: 'ct' }
-  }
-};
+let accountConfig = { accounts: {} };
 try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { eaConfig = Object.assign(eaConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'ea-config.json'),'utf8'))); } catch(_){}
@@ -59,10 +51,15 @@ function discoverAccounts(){
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
       const m = f.match(/^state_(\d+)\.json$/);
-      if(m && fileAgeIn(subdir, f) < STALE_MS) out.set(m[1], { connected: true, instance: subdir });
+      if(m && fileAgeIn(subdir, f) < STALE_MS) {
+        const acct = m[1];
+        if(!accountConfig.accounts[acct]) {
+          accountConfig.accounts[acct] = { name: acct, tradeable: true, instance: subdir };
+        }
+        out.set(acct, { connected: true, instance: subdir });
+      }
     }
   }
-  // Also check config for known accounts
   for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){
     if(!out.has(acct)) out.set(acct, { connected: false, ...cfg });
   }

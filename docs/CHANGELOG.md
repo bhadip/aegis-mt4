@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.2] - 2026-11-28
+### Fixed
+- Removed hardcoded tradeable flags; accounts auto-register with tradeable=true, configurable via UI.
+- Added 'XAUUSD-' mapping to 'Gold' in formatSymbol().
+- Header now shows original symbol: 'Account 502563413 | [.ND- M5]'.
+- Added Account Settings panel to toggle tradeable/monitoring per account.
+- Ensured all 5 MT4 instance Files folders exist with correct permissions.
+
+# Changelog
+
 ## [0.15.1] - 2026-11-28
 ### Fixed
 - Created all 5 MT4 instance Files folders with correct permissions (fixes err=5004).

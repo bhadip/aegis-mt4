@@ -28,7 +28,7 @@ const PATTERN_INFO = {
 function formatSymbol(sym) {
     if (!sym) return '\u2014';
     if (sym === '.ND-') return 'ND100';
-    if (sym === 'XAUUSD') return 'Gold';
+    if (sym === 'XAUUSD' || sym === 'XAUUSD-') return 'Gold';
     return sym.replace(/^\./, '');
 }
 function setStatus(msg, isErr) { const s = document.getElementById('account-status'); if (s) { s.textContent = msg; s.style.color = isErr ? '#ef4444' : ''; } }
@@ -130,7 +130,7 @@ async function init() {
         legend.style.left = Math.min(param.point.x + 24, rect.width - 130) + 'px';
         legend.style.top = Math.max(param.point.y - 36, 10) + 'px';
     });
-    wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupEAConfig(); initTooltip(); initDrag();
+    wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupAccountConfig(); setupEAConfig(); initTooltip(); initDrag();
     await loadAccounts(); await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates();
     pollSuggestion(); setInterval(pollSuggestion, 5000); setInterval(loadCandles, 5000); setInterval(loadGates, 5000); setInterval(loadAccounts, 15000);
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
@@ -197,6 +197,15 @@ function setupNews() {
 }
 async function saveNewsConfig() { const body = { enabled: document.getElementById('news-enable').classList.contains('active'), scheduleMin: parseInt(document.getElementById('news-schedule').value), keywords: document.getElementById('news-keywords').value.split(',').map(s => s.trim()).filter(Boolean), telegramAlert: document.getElementById('news-tg').checked, feeds: { '.ND-': [document.getElementById('news-rss-nd').value], 'XAUUSD': [document.getElementById('news-rss-gold').value] } }; await fetch('/api/news/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); runNewsScan(); }
 async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD…</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '• ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
+function setupAccountConfig() {
+    const saveBtn = document.getElementById('account-save-config');
+    if(saveBtn) saveBtn.addEventListener('click', async () => {
+        const tradeable = document.getElementById('account-tradeable').checked;
+        await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable, instance: 'uat' } } } });
+        alert('Account config saved. Refresh to apply.');
+    });
+}
+
 function setupEAConfig() {
     const cfg = () => ({ baseLot: parseFloat(document.getElementById('ea-base-lot').value), gridDistance: parseInt(document.getElementById('ea-grid-dist').value), equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value), gridMin: parseInt(document.getElementById('ea-grid-min').value), gridMax: parseInt(document.getElementById('ea-grid-max').value), gridStepPct: parseInt(document.getElementById('ea-grid-step').value), athThrPct: parseFloat(document.getElementById('ea-ath-thr').value), tpMin: parseInt(document.getElementById('ea-tp-min').value), tpMax: parseInt(document.getElementById('ea-tp-max').value), tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value), tierStep: parseFloat(document.getElementById('ea-tier-step').value) });
     document.getElementById('ea-apply').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('EA config applied. EA will pick up on next poll (v0.16.0).'); });
@@ -287,7 +296,7 @@ async function loadCandles() {
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
         setStatus('✅ Live MT4 candles [' + tf + ']');
-        document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + formatSymbol(symbol || currentSymbol) + ' ' + tf + ']';
+        document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
 async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }
