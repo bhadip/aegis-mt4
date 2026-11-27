@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.3] - 2026-11-28
+### Fixed
+- Clean rewrite of app.js to fix 'Connecting...' hang from v0.15.2 string replacement bugs.
+- All v0.15.2 features retained: configurable tradeable flag, XAUUSD- mapping, header shows original symbol, account config panel.
+
+# Changelog
+
 ## [0.15.2] - 2026-11-28
 ### Fixed
 - Removed hardcoded tradeable flags; accounts auto-register with tradeable=true, configurable via UI.
