@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.4] - 2026-11-27
+### Fixed
+- Added `formatSymbol()` helper: '.ND-' → 'ND100', 'XAUUSD' → 'Gold', removes leading dots.
+- Fixed missing symbol in status message (fallback to `currentSymbol` if `symbol` is empty).
+- Applied formatting to header, status bar, and chart title.
+
+# Changelog
+
 ## [0.14.3] - 2026-11-27
 ### Fixed
 - Fixed MQL4 compile error: replaced MQL5 `AccountLogin()` with MQL4 `AccountNumber()`.
