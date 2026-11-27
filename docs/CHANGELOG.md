@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.2] - 2026-11-27
+### Fixed
+- Banner CSS: added [hidden] rule to prevent display:flex from overriding hidden attribute.
+- Account ID field: fixed typo (accAccountId → accInput.value), changed event from 'change' to 'input'.
+- Added tooltip explaining Account ID is for future multi-account support.
+
+# Changelog
+
 ## [0.13.1] - 2026-11-27
 ### Fixed
 - Rewrote app.js cleanly (no fragile string replacements) to fix 'Connecting...' hang caused by JS syntax error.
