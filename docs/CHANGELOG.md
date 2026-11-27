@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.8] - 2026-11-28
+### Fixed
+- MT4 Instance dropdown now shows friendly names (e.g., 'UAT (502563413)') instead of just account IDs.
+- Fixed 'ignored null byte' warning in scripts/test.sh by properly handling binary logo fetch.
+- Cache-busted to v0.15.8.
+
+# Changelog
+
 ## [0.15.7] - 2026-11-28
 ### Fixed
 - Fixed 500 Internal Server Error on /api/gates (and other endpoints): added `getInstanceForAccount()` helper that scans filesystem as fallback when `cfg.instance` is missing.

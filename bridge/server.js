@@ -81,7 +81,8 @@ function discoverAccounts(){
       if(m && fileAgeIn(subdir, f) < STALE_MS) {
         const acct = m[1];
         if(!accountConfig.accounts[acct]) {
-          accountConfig.accounts[acct] = { name: acct, tradeable: true, instance: subdir };
+          const displayName = subdir.charAt(0).toUpperCase() + subdir.slice(1);
+          accountConfig.accounts[acct] = { name: displayName, tradeable: true, instance: subdir };
         } else {
           // Always update instance if missing or wrong
           if(!accountConfig.accounts[acct].instance || accountConfig.accounts[acct].instance !== subdir){

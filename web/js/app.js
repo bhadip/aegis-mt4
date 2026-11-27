@@ -158,7 +158,7 @@ async function loadAccounts() {
         const select = document.getElementById('account-id-select');
         if (!select || !accounts.length) return;
         const prev = select.value || currentAccountId;
-        select.innerHTML = accounts.map(a => `<option value="${a.id}">${a.name || a.id}${a.tradeable ? '' : ' \ud83d\udd12'}${a.connected ? '' : ' (offline)'}</option>`).join('');
+        select.innerHTML = accounts.map(a => { const label = (a.name && a.name !== a.id) ? `${a.name} (${a.id})` : a.id; return `<option value="${a.id}">${label}${a.tradeable ? '' : ' \ud83d\udd12'}${a.connected ? '' : ' (offline)'}</option>`; }).join('');
         const last = localStorage.getItem('lastAccountId');
         const chosen = accounts.find(a => a.id === prev) ? prev : (accounts.find(a => a.id === last) ? last : (accounts.find(a => a.connected) || accounts[0]).id);
         select.value = chosen;
