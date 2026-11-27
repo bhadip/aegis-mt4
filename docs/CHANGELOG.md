@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.16.3] - 2026-11-28
+### Added
+- **Williams Fractal S/R 1-2-3**: Support & Resistance levels calculated from swing highs/lows (5-bar window each side). S/R 1 = solid line, S/R 2 = dashed, S/R 3 = dotted (closest to dash-dot in Lightweight Charts). All S levels share support color; all R levels share resistance color.
+- **BL/TP guidance**: Buy-Limit defaults to Support 1, Take Profit defaults to Resistance 1 (meaningful entry/exit guidance for Semi-Autonomous mode).
+- **Fallback**: If insufficient swing points, uses min/max of last 50 bars with offset.
+- **Margin Level**: now shows thousands separator (e.g., 12,345%).
+- **Removed**: manual 'Resistance Price' input (now a derived indicator).
+- **Cache-busted** to v0.16.3.
+
+# Changelog
+
 ## [0.16.1] - 2026-11-28
 ### Added
 - EA version displayed in Account Detail header (e.g., '[EA v0.16.1]').

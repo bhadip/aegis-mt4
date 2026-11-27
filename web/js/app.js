@@ -11,6 +11,7 @@ let userHighPoints = [], userLowPoints = [];
 let candleData = [], barInterval = 3600;
 let suggestedBL = 15280, suggestedTP = 15440, blPrice = 15280, tpPrice = 15440;
 let dragTarget = null; const GRAB_PX = 10;
+let srLines = [];  // S/R 1-2-3 price lines
 let currentSuggestion = null;
 let currentSymbol = '', currentTF = 'M15';
 let initialLoad = true, loadSeq = 0, serverOffset = 0;
@@ -32,7 +33,7 @@ function formatCurrency(val) {
 }
 function formatPercent(val) {
     if (val === null || val === undefined) return '-';
-    return Math.round(val) + '%';
+    return Math.round(val).toLocaleString('en-US') + '%';
 }
 function formatSymbol(sym) {
     if (!sym) return '\u2014';
@@ -93,6 +94,98 @@ function detectPatterns(candles) {
     return out;
 }
 function p2Bull(candles, i) { return candles[i - 2].close > candles[i - 2].open; }
+
+// Williams Fractal: swing high/low detection (window bars each side)
+function findSwingPoints(candles, window = 5) {
+    const swings = { highs: [], lows: [] };
+    if (candles.length < window * 2 + 1) return swings;
+    for (let i = window; i < candles.length - window; i++) {
+        let isHigh = true, isLow = true;
+        for (let j = 1; j <= window; j++) {
+            if (candles[i].high <= candles[i - j].high || candles[i].high <= candles[i + j].high) isHigh = false;
+            if (candles[i].low >= candles[i - j].low || candles[i].low >= candles[i + j].low) isLow = false;
+            if (!isHigh && !isLow) break;
+        }
+        if (isHigh) swings.highs.push({ price: candles[i].high, time: candles[i].time, index: i });
+        if (isLow) swings.lows.push({ price: candles[i].low, time: candles[i].time, index: i });
+    }
+    // Sort by recency (most recent first)
+    swings.highs.sort((a, b) => b.index - a.index);
+    swings.lows.sort((a, b) => b.index - a.index);
+    return swings;
+}
+
+// Draw S/R 1-2-3 from swing points. Fallback to min/max of last 50 bars if insufficient swings.
+function drawSupportResistance() {
+    // Clean up old S/R lines
+    for (const line of srLines) {
+        try { candleSeries.removePriceLine(line); } catch (e) {}
+    }
+    srLines = [];
+
+    if (!candleData || candleData.length < 20) return;
+
+    const swings = findSwingPoints(candleData, 5);
+    let supports = swings.lows.slice(0, 3);
+    let resistances = swings.highs.slice(0, 3);
+
+    // Fallback: if not enough swings, use min/max of last 50 bars
+    const recent = candleData.slice(-50);
+    let minLow = Infinity, maxHigh = -Infinity;
+    for (const c of recent) { if (c.low < minLow) minLow = c.low; if (c.high > maxHigh) maxHigh = c.high; }
+    while (supports.length < 3) supports.push({ price: minLow - (supports.length * (maxHigh - minLow) * 0.1) });
+    while (resistances.length < 3) resistances.push({ price: maxHigh + (resistances.length * (maxHigh - minLow) * 0.1) });
+
+    // Sort supports ascending (nearest to price first), resistances descending
+    const lastClose = candleData[candleData.length - 1].close;
+    supports.sort((a, b) => Math.abs(a.price - lastClose) - Math.abs(b.price - lastClose));
+    resistances.sort((a, b) => Math.abs(a.price - lastClose) - Math.abs(b.price - lastClose));
+
+    // Line styles: Solid, Dashed, Dotted (Lightweight Charts has no native dash-dot; Dotted is closest)
+    const styles = [
+        LightweightCharts.LineStyle.Solid,
+        LightweightCharts.LineStyle.Dashed,
+        LightweightCharts.LineStyle.Dotted
+    ];
+    const labels = ['S1', 'S2', 'S3', 'R1', 'R2', 'R3'];
+
+    // Draw supports (S1, S2, S3) using support color
+    for (let i = 0; i < 3; i++) {
+        const line = candleSeries.createPriceLine({
+            price: supports[i].price,
+            color: colors.support,
+            lineWidth: 2,
+            lineStyle: styles[i],
+            axisLabelVisible: true,
+            title: labels[i]
+        });
+        srLines.push(line);
+    }
+
+    // Draw resistances (R1, R2, R3) using resistance color
+    for (let i = 0; i < 3; i++) {
+        const line = candleSeries.createPriceLine({
+            price: resistances[i].price,
+            color: colors.resistance,
+            lineWidth: 2,
+            lineStyle: styles[i],
+            axisLabelVisible: true,
+            title: labels[3 + i]
+        });
+        srLines.push(line);
+    }
+
+    // Update BL/TP defaults from S/R 1 (guidance for Semi-Autonomous mode)
+    suggestedBL = supports[0].price;
+    suggestedTP = resistances[0].price;
+    blPrice = supports[0].price;
+    tpPrice = resistances[0].price;
+    const blInput = document.getElementById('buy-limit');
+    const tpInput = document.getElementById('take-profit');
+    if (blInput) blInput.value = supports[0].price.toFixed(2);
+    if (tpInput) tpInput.value = resistances[0].price.toFixed(2);
+}
+
 function renderPatterns(patterns) {
     const recent = patterns.slice(-12).reverse();
     const fmt = t => { const d = new Date(t * 1000); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); };
@@ -346,7 +439,6 @@ function wireUI() {
     const bl = document.getElementById('buy-limit'), tp = document.getElementById('take-profit'), res = document.getElementById('resistance');
     if (bl) bl.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { blPrice = v; if (blLine) blLine.applyOptions({ price: v }); } });
     if (tp) tp.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { tpPrice = v; if (tpLine) tpLine.applyOptions({ price: v }); } });
-    if (res) res.addEventListener('input', e => { if (resistanceLine) resistanceLine.applyOptions({ price: parseFloat(e.target.value) }); });
     document.getElementById('reset-lines').addEventListener('click', () => { blPrice = suggestedBL; tpPrice = suggestedTP; if (blLine) blLine.applyOptions({ price: suggestedBL }); if (tpLine) tpLine.applyOptions({ price: suggestedTP }); document.getElementById('buy-limit').value = suggestedBL.toFixed(2); document.getElementById('take-profit').value = suggestedTP.toFixed(2); });
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
@@ -379,6 +471,8 @@ async function loadCandles() {
             if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
             if (supportLine) { candleSeries.removePriceLine(supportLine); supportLine = null; }
             if (resistanceLine) { candleSeries.removePriceLine(resistanceLine); resistanceLine = null; }
+            for (const line of srLines) { try { candleSeries.removePriceLine(line); } catch (e) {} }
+            srLines = [];
             setStatus('No data for ' + tf + ' timeframe', true);
             return;
         }
@@ -393,12 +487,9 @@ async function loadCandles() {
         suggestedBL = parseFloat(document.getElementById('buy-limit').value) || 15280;
         suggestedTP = parseFloat(document.getElementById('take-profit').value) || 15440;
         blPrice = suggestedBL; tpPrice = suggestedTP;
-        const resPrice = parseFloat(document.getElementById('resistance').value) || 15480;
-        const supPrice = suggestedBL - 100;
         blLine = candleSeries.createPriceLine({ price: suggestedBL, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: suggestedTP, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
-        resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
-        supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
+        drawSupportResistance();
         renderPatterns(detectPatterns(candleData));
         setStatus('\u2705 Live MT4 candles [' + tf + ']');
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
