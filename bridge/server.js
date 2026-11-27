@@ -94,7 +94,7 @@ function pumpCommands(){
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
     const cfg = accountConfig.accounts[acct];
-    if(!cfg || !cfg.tradeable) continue; // Skip monitoring-only accounts
+    if(!cfg || !cfg.tradeable) continue;
     const q = commandQueues.get(acct); if(!q || !q.length) continue;
     const fname = 'command_'+acct+'.json';
     if(fs.existsSync(path.join(EA_DIR, cfg.instance, fname))) continue;
@@ -113,12 +113,18 @@ app.get('/api/accounts', (req, res) => {
   }
   res.json(out);
 });
-app.get('/api/account-config', (req, res) => res.json(accountConfig));
+
+// Deep-merge endpoint: preserves other accounts' config when saving one
 app.post('/api/account-config', (req, res) => {
-  accountConfig = Object.assign(accountConfig, req.body);
+  const inc = (req.body && req.body.accounts) ? req.body.accounts : {};
+  if (!accountConfig.accounts) accountConfig.accounts = {};
+  for (const [k, v] of Object.entries(inc)) {
+    accountConfig.accounts[k] = Object.assign({}, accountConfig.accounts[k] || {}, v);
+  }
   saveJson('accounts.json', accountConfig);
   res.json(accountConfig);
 });
+
 app.get('/api/symbols', (req, res) => { const {accountId}=req.query; res.json(accountId?symbolsFor(accountId):[]); });
 app.get('/api/mode', (req, res) => res.json(modeState));
 app.post('/api/mode', (req, res) => { modeState.mode=(req.body.mode==='auto')?'auto':'semi'; saveJson('mode.json', modeState); res.json(modeState); });

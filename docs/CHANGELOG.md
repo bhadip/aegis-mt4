@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.6] - 2026-11-28
+### Fixed
+- Clean rewrite of bridge/server.js to fix AssertionError from v0.15.5 (string replacement failed due to multi-line formatting).
+- Deep-merge logic for POST /api/account-config is now correctly implemented (preserves other accounts' config).
+- Build guard (node --check) runs before rebuild to catch syntax errors early.
+
+# Changelog
+
 ## [0.15.4] - 2026-11-28
 ### Added
 - Replaced checkbox with radio buttons: 'Allow Trading' and 'Monitoring-only'.

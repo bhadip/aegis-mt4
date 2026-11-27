@@ -136,27 +136,48 @@ async function init() {
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
+async function saveAccountTradeable(tradeable) {
+    const payload = { accounts: {} };
+    payload.accounts[currentAccountId] = { tradeable: tradeable };
+    try {
+        await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        currentAccountTradeable = tradeable;
+        updateTradeableUI();
+    } catch (e) { console.error('saveAccountTradeable', e); }
+}
+function setupAccountConfig() {
+    const t = document.getElementById('account-tradeable');
+    const m = document.getElementById('account-monitoring');
+    if (t) t.addEventListener('change', () => { if (t.checked) saveAccountTradeable(true); });
+    if (m) m.addEventListener('change', () => { if (m.checked) saveAccountTradeable(false); });
+}
+
 async function loadAccounts() {
     try {
         const accounts = await (await fetch('/api/accounts')).json();
         const select = document.getElementById('account-id-select');
         if (!select || !accounts.length) return;
         const prev = select.value || currentAccountId;
-        select.innerHTML = accounts.map(a => `<option value="${a.id}">${a.name || a.id}${a.tradeable ? '' : ' 🔒'}${a.connected ? '' : ' (offline)'}</option>`).join('');
+        select.innerHTML = accounts.map(a => `<option value="${a.id}">${a.name || a.id}${a.tradeable ? '' : ' \ud83d\udd12'}${a.connected ? '' : ' (offline)'}</option>`).join('');
         const last = localStorage.getItem('lastAccountId');
         const chosen = accounts.find(a => a.id === prev) ? prev : (accounts.find(a => a.id === last) ? last : (accounts.find(a => a.connected) || accounts[0]).id);
         select.value = chosen;
         const acct = accounts.find(a => a.id === chosen);
         currentAccountTradeable = acct ? acct.tradeable !== false : true;
-        if(document.getElementById('account-tradeable')) document.getElementById('account-tradeable').checked = currentAccountTradeable;
-        if(document.getElementById('account-monitoring')) document.getElementById('account-monitoring').checked = !currentAccountTradeable;
+        syncRadio();
         updateTradeableUI();
         if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); }
     } catch (e) { console.error(e); }
 }
+function syncRadio() {
+    const t = document.getElementById('account-tradeable');
+    const m = document.getElementById('account-monitoring');
+    if (t) t.checked = currentAccountTradeable;
+    if (m) m.checked = !currentAccountTradeable;
+}
 function updateTradeableUI() {
     const orderBtn = document.getElementById('place-order');
-    if (orderBtn) { orderBtn.disabled = !currentAccountTradeable; orderBtn.textContent = currentAccountTradeable ? 'Place Order & Monitor' : '🔒 Monitoring Only'; orderBtn.style.opacity = currentAccountTradeable ? '1' : '0.5'; }
+    if (orderBtn) { orderBtn.disabled = !currentAccountTradeable; orderBtn.textContent = currentAccountTradeable ? 'Place Order & Monitor' : '\ud83d\udd12 Monitoring Only'; orderBtn.style.opacity = currentAccountTradeable ? '1' : '0.5'; }
 }
 async function loadSymbols() {
     try {
@@ -174,9 +195,9 @@ function setupSidebar() { const sb = document.getElementById('sidebar'), bd = do
 function setupModeSwitch() {
     document.getElementById('mode-semi').addEventListener('click', () => setTradingMode('semi'));
     document.getElementById('mode-auto').addEventListener('click', () => setTradingMode('auto'));
-    document.getElementById('engine-toggle').addEventListener('click', async () => { const running = document.getElementById('engine-toggle').textContent.includes('Start'); await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: { engineRunning: running, name: document.getElementById('strat-name').value, riskPct: parseFloat(document.getElementById('strat-risk').value), maxLots: parseFloat(document.getElementById('strat-lots').value), dailyLossLimit: parseFloat(document.getElementById('strat-loss').value) } }) }); document.getElementById('engine-toggle').textContent = running ? '⏸ Stop Engine' : '▶ Start Engine'; });
+    document.getElementById('engine-toggle').addEventListener('click', async () => { const running = document.getElementById('engine-toggle').textContent.includes('Start'); await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: { engineRunning: running, name: document.getElementById('strat-name').value, riskPct: parseFloat(document.getElementById('strat-risk').value), maxLots: parseFloat(document.getElementById('strat-lots').value), dailyLossLimit: parseFloat(document.getElementById('strat-loss').value) } }) }); document.getElementById('engine-toggle').textContent = running ? '\u23f8 Stop Engine' : '\u25b6 Start Engine'; });
 }
-async function loadMode() { try { const m = await (await fetch('/api/mode')).json(); setTradingMode(m.mode, false); if (m.strategy) { document.getElementById('strat-name').value = m.strategy.name; document.getElementById('strat-risk').value = m.strategy.riskPct; document.getElementById('strat-lots').value = m.strategy.maxLots; document.getElementById('strat-loss').value = m.strategy.dailyLossLimit; document.getElementById('engine-toggle').textContent = m.strategy.engineRunning ? '⏸ Stop Engine' : '▶ Start Engine'; } } catch (e) { console.error(e); } }
+async function loadMode() { try { const m = await (await fetch('/api/mode')).json(); setTradingMode(m.mode, false); if (m.strategy) { document.getElementById('strat-name').value = m.strategy.name; document.getElementById('strat-risk').value = m.strategy.riskPct; document.getElementById('strat-lots').value = m.strategy.maxLots; document.getElementById('strat-loss').value = m.strategy.dailyLossLimit; document.getElementById('engine-toggle').textContent = m.strategy.engineRunning ? '\u23f8 Stop Engine' : '\u25b6 Start Engine'; } } catch (e) { console.error(e); } }
 function setTradingMode(mode, persist = true) {
     tradingMode = mode;
     document.getElementById('mode-semi').classList.toggle('active', mode === 'semi');
@@ -195,26 +216,7 @@ function setupNews() {
     document.getElementById('news-scan-now').addEventListener('click', runNewsScan);
 }
 async function saveNewsConfig() { const body = { enabled: document.getElementById('news-enable').classList.contains('active'), scheduleMin: parseInt(document.getElementById('news-schedule').value), keywords: document.getElementById('news-keywords').value.split(',').map(s => s.trim()).filter(Boolean), telegramAlert: document.getElementById('news-tg').checked, feeds: { '.ND-': [document.getElementById('news-rss-nd').value], 'XAUUSD': [document.getElementById('news-rss-gold').value] } }; await fetch('/api/news/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); runNewsScan(); }
-async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD…</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '• ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
-
-function setupAccountConfig() {
-    const tradeableRadio = document.getElementById('account-tradeable');
-    const monitoringRadio = document.getElementById('account-monitoring');
-    if(tradeableRadio) tradeableRadio.addEventListener('change', async () => {
-        if(tradeableRadio.checked) {
-            await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable: true, instance: 'uat' } } } });
-            currentAccountTradeable = true;
-            updateTradeableUI();
-        }
-    });
-    if(monitoringRadio) monitoringRadio.addEventListener('change', async () => {
-        if(monitoringRadio.checked) {
-            await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts: { [currentAccountId]: { name: currentAccountId, tradeable: false, instance: 'uat' } } } });
-            currentAccountTradeable = false;
-            updateTradeableUI();
-        }
-    });
-}
+async function runNewsScan() { const el = document.getElementById('news-results'); el.innerHTML = '<p class="hint">Scanning ND100 + XAUUSD\u2026</p>'; try { const r = await (await fetch('/api/news/scan')).json(); el.innerHTML = (r.scans || []).map(s => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${s.instrument}</span><span class="data-item-type ${s.status === 'ok' ? 'buy' : 'sell'}">${s.status.toUpperCase()}</span></div><div class="data-item-details">${(s.items || []).length ? s.items.map(i => '\u2022 ' + i.title).join('<br>') : 'no matched items'}</div></div>`).join(''); } catch (e) { el.innerHTML = '<p class="hint">Scan failed.</p>'; } }
 function setupEAConfig() {
     const cfg = () => ({ baseLot: parseFloat(document.getElementById('ea-base-lot').value), gridDistance: parseInt(document.getElementById('ea-grid-dist').value), equityMultiplier: parseInt(document.getElementById('ea-equity-mult').value), gridMin: parseInt(document.getElementById('ea-grid-min').value), gridMax: parseInt(document.getElementById('ea-grid-max').value), gridStepPct: parseInt(document.getElementById('ea-grid-step').value), athThrPct: parseFloat(document.getElementById('ea-ath-thr').value), tpMin: parseInt(document.getElementById('ea-tp-min').value), tpMax: parseInt(document.getElementById('ea-tp-max').value), tier1Mult: parseFloat(document.getElementById('ea-tier1-mult').value), tierStep: parseFloat(document.getElementById('ea-tier-step').value) });
     document.getElementById('ea-apply').addEventListener('click', async () => { await fetch('/api/ea-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg()) }); alert('EA config applied. EA will pick up on next poll (v0.16.0).'); });
@@ -233,7 +235,8 @@ function pollSuggestion() { fetch('/api/suggestion/latest').then(r => r.json()).
 window.executeSuggestion = function() {
     if (!currentSuggestion) return;
     if (!currentAccountTradeable) { alert('Account is monitoring-only. Cannot execute.'); return; }
-    fetch('/api/suggestion/' + currentSuggestion.id + '/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId }) }).then(r => r.json()).then(() => { alert('Executed: action queued to MT4.'); document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
+    const body = { accountId: currentAccountId };
+    fetch('/api/suggestion/' + currentSuggestion.id + '/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).then(() => { alert('Executed: action queued to MT4.'); document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; });
 };
 window.dismissSuggestion = function() { if (!currentSuggestion) return; fetch('/api/suggestion/' + currentSuggestion.id + '/dismiss', { method: 'POST' }).then(() => { document.getElementById('suggestion-banner').hidden = true; currentSuggestion = null; }); };
 
@@ -259,7 +262,7 @@ function wireUI() {
     document.getElementById('color-resistance').addEventListener('input', e => { colors.resistance = e.target.value; if (resistanceLine) resistanceLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('🔒'); updateTradeableUI(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); });
+    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); });
     document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; initialLoad = true; loadCandles(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
@@ -273,7 +276,8 @@ async function loadCandles() {
     currentSymbol = symbol; currentTF = tf;
     const mySeq = ++loadSeq;
     try {
-        const data = await (await fetch('/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=' + tf + '&accountId=' + currentAccountId)).json();
+        const url = '/api/candles?symbol=' + encodeURIComponent(symbol) + '&tf=' + tf + '&accountId=' + currentAccountId;
+        const data = await (await fetch(url)).json();
         if (mySeq !== loadSeq) return;
         serverOffset = data.serverOffset || 0;
         const hasData = data && Array.isArray(data.candles) && data.candles.length > 0;
@@ -286,7 +290,7 @@ async function loadCandles() {
             setStatus('No data for ' + tf + ' timeframe', true);
             return;
         }
-        candleData = data.candles.map(c => ({ ...c, time: c.time - serverOffset }));
+        candleData = data.candles.map(c => ({ time: c.time - serverOffset, open: c.open, high: c.high, low: c.low, close: c.close }));
         if (candleData.length >= 2) barInterval = candleData[1].time - candleData[0].time;
         if (blLine) { candleSeries.removePriceLine(blLine); blLine = null; }
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
@@ -304,7 +308,7 @@ async function loadCandles() {
         resistanceLine = candleSeries.createPriceLine({ price: resPrice, color: colors.resistance, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Resistance' });
         supportLine = candleSeries.createPriceLine({ price: supPrice, color: colors.support, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Support' });
         renderPatterns(detectPatterns(candleData));
-        setStatus('✅ Live MT4 candles [' + tf + ']');
+        setStatus('\u2705 Live MT4 candles [' + tf + ']');
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
@@ -316,7 +320,7 @@ function setMode(mode) { chartMode = mode; document.getElementById('mode-overvie
 async function placeOrder() {
     if (!currentAccountTradeable) { alert('Account is monitoring-only. Cannot place orders.'); return; }
     const symbol = document.getElementById('symbol-select').value; const bl = parseFloat(document.getElementById('buy-limit').value); const tp = parseFloat(document.getElementById('take-profit').value); let lots = parseFloat(document.getElementById('lot-size').value);
-    if (confirm('Place BUY LIMIT on ' + symbol + ' at ' + bl + ' with TP ' + tp + ' and ' + lots + ' lots?')) { await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: currentAccountId, action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp }) }); document.getElementById('lot-size').value = 0.01; alert('Order queued for MT4. Lot size reset to 0.01.'); }
+    if (confirm('Place BUY LIMIT on ' + symbol + ' at ' + bl + ' with TP ' + tp + ' and ' + lots + ' lots?')) { const body = { accountId: currentAccountId, action: 'OPEN', symbol, type: 'BUY', lots, sl: 0, tp }; await fetch('/api/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); document.getElementById('lot-size').value = 0.01; alert('Order queued for MT4. Lot size reset to 0.01.'); }
 }
 window.addEventListener('resize', () => chart && chart.applyOptions({ width: document.getElementById('chart').clientWidth, height: document.getElementById('chart').clientHeight }));
 init();
