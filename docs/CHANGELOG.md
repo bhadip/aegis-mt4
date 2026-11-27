@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.6] - 2026-11-27
+### Fixed
+- Tightened symbol freshness filter from 5 min to 60s (symbols vanish quickly after EA removal).
+- Account freshness remains at 5 min (tolerates EA restarts).
+
+# Changelog
+
 ## [0.14.5] - 2026-11-27
 ### Fixed
 - Symbol dropdown now always populates on first paint (previously skipped when localStorage account === current, leaving it empty -> 'Unknown').

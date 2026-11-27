@@ -44,7 +44,7 @@ function discoverAccounts(){
 }
 function symbolsFor(acct){
   const syms = new Set();
-  const STALE_MS = 5 * 60 * 1000;
+  const STALE_MS = 60 * 1000; // 60 seconds (symbols update every 10s)
   for(const f of listFiles()){
     if(fileAge(f) > STALE_MS) continue;
     const m = f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$'));
