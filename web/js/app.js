@@ -95,7 +95,25 @@ function detectPatterns(candles) {
 }
 function p2Bull(candles, i) { return candles[i - 2].close > candles[i - 2].open; }
 
-// Williams Fractal: swing high/low detection (window bars each side)
+// Classic Daily Pivot calculation from prior day's H/L/C
+function calculateDailyPivots(dailyCandles) {
+    if (!dailyCandles || dailyCandles.length < 2) return null;
+    // Use the last COMPLETED daily candle (second-to-last if last is still forming)
+    const priorDay = dailyCandles[dailyCandles.length - 2];
+    const H = priorDay.high;
+    const L = priorDay.low;
+    const C = priorDay.close;
+    const P = (H + L + C) / 3;
+    return {
+        P: P,
+        R1: (2 * P) - L,
+        S1: (2 * P) - H,
+        R2: P + (H - L),
+        S2: P - (H - L)
+    };
+}
+
+// Williams Fractal: swing high/low detection (5-bar window)
 function findSwingPoints(candles, window = 5) {
     const swings = { highs: [], lows: [] };
     if (candles.length < window * 2 + 1) return swings;
@@ -109,15 +127,13 @@ function findSwingPoints(candles, window = 5) {
         if (isHigh) swings.highs.push({ price: candles[i].high, time: candles[i].time, index: i });
         if (isLow) swings.lows.push({ price: candles[i].low, time: candles[i].time, index: i });
     }
-    // Sort by recency (most recent first)
     swings.highs.sort((a, b) => b.index - a.index);
     swings.lows.sort((a, b) => b.index - a.index);
     return swings;
 }
 
-// Draw S/R 1-2-3 from swing points. Fallback to min/max of last 50 bars if insufficient swings.
+// Hybrid S/R: Daily Pivots (S/R 1 & 3) + Fractal Swing (S/R 2)
 function drawSupportResistance() {
-    // Clean up old S/R lines
     for (const line of srLines) {
         try { candleSeries.removePriceLine(line); } catch (e) {}
     }
@@ -125,67 +141,105 @@ function drawSupportResistance() {
 
     if (!candleData || candleData.length < 20) return;
 
-    const swings = findSwingPoints(candleData, 5);
-    let supports = swings.lows.slice(0, 3);
-    let resistances = swings.highs.slice(0, 3);
-
-    // Fallback: if not enough swings, use min/max of last 50 bars
-    const recent = candleData.slice(-50);
-    let minLow = Infinity, maxHigh = -Infinity;
-    for (const c of recent) { if (c.low < minLow) minLow = c.low; if (c.high > maxHigh) maxHigh = c.high; }
-    while (supports.length < 3) supports.push({ price: minLow - (supports.length * (maxHigh - minLow) * 0.1) });
-    while (resistances.length < 3) resistances.push({ price: maxHigh + (resistances.length * (maxHigh - minLow) * 0.1) });
-
-    // Sort supports ascending (nearest to price first), resistances descending
     const lastClose = candleData[candleData.length - 1].close;
-    supports.sort((a, b) => Math.abs(a.price - lastClose) - Math.abs(b.price - lastClose));
-    resistances.sort((a, b) => Math.abs(a.price - lastClose) - Math.abs(b.price - lastClose));
+    const dailyCandles = candleData.filter(c => {
+        const d = new Date(c.time * 1000);
+        return d.getHours() === 0 && d.getMinutes() === 0;
+    });
 
-    // Line styles: Solid, Dashed, Dotted (Lightweight Charts has no native dash-dot; Dotted is closest)
+    let pivots = null;
+    if (dailyCandles.length >= 2) {
+        pivots = calculateDailyPivots(dailyCandles);
+    }
+
+    const swings = findSwingPoints(candleData, 5);
+
+    // Filter swing points: only keep those above/below current price
+    const validHighs = swings.highs.filter(s => s.price > lastClose).sort((a, b) => a.price - b.price);
+    const validLows = swings.lows.filter(s => s.price < lastClose).sort((a, b) => b.price - a.price);
+
+    // S/R 1: Daily Pivot S1/R1 (most significant, solid line)
+    // S/R 2: Nearest Fractal Swing (dashed line)
+    // S/R 3: Daily Pivot S2/R2 (dotted line)
+
+    const levels = [];
+
+    if (pivots) {
+        // Resistance levels (above price)
+        if (pivots.R1 > lastClose) levels.push({ price: pivots.R1, label: 'R1', type: 'resistance', style: 0 });
+        if (pivots.R2 > lastClose) levels.push({ price: pivots.R2, label: 'R3', type: 'resistance', style: 2 });
+
+        // Support levels (below price)
+        if (pivots.S1 < lastClose) levels.push({ price: pivots.S1, label: 'S1', type: 'support', style: 0 });
+        if (pivots.S2 < lastClose) levels.push({ price: pivots.S2, label: 'S3', type: 'support', style: 2 });
+    }
+
+    // Insert Fractal Swing as S/R 2 (between S1/R1 and S2/R2)
+    if (validHighs.length > 0) {
+        const nearestHigh = validHighs[0];
+        levels.push({ price: nearestHigh.price, label: 'R2', type: 'resistance', style: 1 });
+    }
+    if (validLows.length > 0) {
+        const nearestLow = validLows[0];
+        levels.push({ price: nearestLow.price, label: 'S2', type: 'support', style: 1 });
+    }
+
+    // Sort: resistances ascending, supports descending
+    const resistances = levels.filter(l => l.type === 'resistance').sort((a, b) => a.price - b.price);
+    const supports = levels.filter(l => l.type === 'support').sort((a, b) => b.price - a.price);
+
+    // Re-label to ensure S1/S2/S3 and R1/R2/R3 are in order
+    supports.forEach((s, i) => s.label = `S${i + 1}`);
+    resistances.forEach((r, i) => r.label = `R${i + 1}`);
+
     const styles = [
         LightweightCharts.LineStyle.Solid,
         LightweightCharts.LineStyle.Dashed,
         LightweightCharts.LineStyle.Dotted
     ];
-    const labels = ['S1', 'S2', 'S3', 'R1', 'R2', 'R3'];
 
-    // Draw supports (S1, S2, S3) using support color
-    for (let i = 0; i < 3; i++) {
+    // Draw supports
+    for (const s of supports) {
         const line = candleSeries.createPriceLine({
-            price: supports[i].price,
+            price: s.price,
             color: colors.support,
             lineWidth: 2,
-            lineStyle: styles[i],
+            lineStyle: styles[s.style],
             axisLabelVisible: true,
-            title: labels[i]
+            title: s.label
         });
         srLines.push(line);
     }
 
-    // Draw resistances (R1, R2, R3) using resistance color
-    for (let i = 0; i < 3; i++) {
+    // Draw resistances
+    for (const r of resistances) {
         const line = candleSeries.createPriceLine({
-            price: resistances[i].price,
+            price: r.price,
             color: colors.resistance,
             lineWidth: 2,
-            lineStyle: styles[i],
+            lineStyle: styles[r.style],
             axisLabelVisible: true,
-            title: labels[3 + i]
+            title: r.label
         });
         srLines.push(line);
     }
 
-    // Update BL/TP defaults from S/R 1 (guidance for Semi-Autonomous mode)
-    suggestedBL = supports[0].price;
-    suggestedTP = resistances[0].price;
-    blPrice = supports[0].price;
-    tpPrice = resistances[0].price;
-    const blInput = document.getElementById('buy-limit');
-    const tpInput = document.getElementById('take-profit');
-    if (blInput) blInput.value = supports[0].price.toFixed(2);
-    if (tpInput) tpInput.value = resistances[0].price.toFixed(2);
+    // BL/TP guidance from S1/R1
+    const s1 = supports.find(s => s.label === 'S1');
+    const r1 = resistances.find(r => r.label === 'R1');
+    if (s1) {
+        suggestedBL = s1.price;
+        blPrice = s1.price;
+        const blInput = document.getElementById('buy-limit');
+        if (blInput) blInput.value = s1.price.toFixed(2);
+    }
+    if (r1) {
+        suggestedTP = r1.price;
+        tpPrice = r1.price;
+        const tpInput = document.getElementById('take-profit');
+        if (tpInput) tpInput.value = r1.price.toFixed(2);
+    }
 }
-
 function renderPatterns(patterns) {
     const recent = patterns.slice(-12).reverse();
     const fmt = t => { const d = new Date(t * 1000); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); };

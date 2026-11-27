@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.4] - 2026-11-28
+### Fixed
+- **R3 below current price bug**: Fixed by filtering swing points to only include levels above/below current price.
+- **Hybrid S/R method**: Combines Classic Daily Pivots (S/R 1 & 3) with Williams Fractal swing points (S/R 2). Daily Pivots are calculated from the prior day's H/L/C and are objective, time-tested levels. Fractal swings provide adaptive price-action confirmation.
+- **S/R 1**: Daily Pivot S1/R1 (solid line) — most significant, highest probability.
+- **S/R 2**: Nearest Williams Fractal swing point (dashed line) — adaptive, catches intraday turning points.
+- **S/R 3**: Daily Pivot S2/R2 (dotted line) — secondary target/invalidation level.
+- **BL/TP guidance**: Buy-Limit defaults to S1, Take Profit defaults to R1.
+- **Cache-busted** to v0.16.4.
+
+# Changelog
+
 ## [0.16.3] - 2026-11-28
 ### Added
 - **Williams Fractal S/R 1-2-3**: Support & Resistance levels calculated from swing highs/lows (5-bar window each side). S/R 1 = solid line, S/R 2 = dashed, S/R 3 = dotted (closest to dash-dot in Lightweight Charts). All S levels share support color; all R levels share resistance color.
