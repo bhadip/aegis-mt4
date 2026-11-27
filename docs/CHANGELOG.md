@@ -389,3 +389,14 @@
 ## [0.1.0]
 ### Added
 - Initial Dockerized bridge + web shell, logo, docs.
+
+
+## [0.15.9] - 2026-11-28
+### Fixed
+- MT4 Instance dropdown now shows friendly names (e.g., 'UAT (502563413)') instead of just account IDs.
+- Bridge forces name update for legacy accounts where name was saved as account ID.
+- Cache-busted to v0.15.9.
+
+### Notes
+- v0.15.9 is the final release before v0.16.0 (core trading logic).
+- All 5 MT4 instances are now properly mapped and discoverable.
