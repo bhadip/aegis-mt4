@@ -1,6 +1,6 @@
 # Aegis MT4
 
-**Autonomous Execution & Grid Intelligence System** - Version **0.16.0**
+**Autonomous Execution & Grid Intelligence System** - Version **0.16.1**
 
 > **Disclaimer:** This is an experimental automated trading research system. Nothing here constitutes financial or investment advice. Automated trading carries substantial risk of loss.
 
@@ -39,7 +39,7 @@ Each instance has its own `Files` directory mounted to the bridge. The bridge di
 
 ### Trading Interface
 - **Semi-Autonomous mode**: Manual Execute/Dismiss on suggestions
-- **Fully-Autonomous mode**: Engine runs automatically (per-account toggle planned for v0.16.0)
+- **Fully-Autonomous mode**: Engine runs automatically (per-account toggle planned for v0.16.1)
 - **Draggable price lines**: Buy-Limit and Take Profit lines can be dragged on the chart
 - **Drawing tools**: High/Low trend lines with spline interpolation
 
@@ -51,7 +51,7 @@ Each instance has its own `Files` directory mounted to the bridge. The bridge di
 ### Risk Management
 - **Margin level monitoring**: Displays current margin level with status (VERY SAFE / SAFE / WARNING / DANGER)
 - **Telegram margin alerts**: WARNING (<1000%) once per drop; DANGER (<=500%) every 5 min until recovery
-- **Exposure cap**: Placeholder math (`floor(equity/multiplier)*0.01`) — real enforcement in v0.16.0
+- **Exposure cap**: Placeholder math (`floor(equity/multiplier)*0.01`) — real enforcement in v0.16.1
 
 ## Quick Start
 
@@ -84,7 +84,7 @@ docker compose up -d --build
 - **Allow Trading**: Account can receive orders from the dashboard
 - **Monitoring-only**: Account is read-only; order buttons are disabled
 
-### Strategy Parameters (v0.16.0 — placeholder until v0.16.0)
+### Strategy Parameters (v0.16.1 — placeholder until v0.16.1)
 - `Base Lot Size`: 0.01
 - `Grid Distance`: 100 pts (static fallback)
 - `Equity Multiplier`: 1000
@@ -130,12 +130,12 @@ See [CHANGELOG.md](docs/CHANGELOG.md) for detailed release notes.
 
 - **Pattern analysis timing**: Patterns are detected every 5s, not locked to candle close. They can appear/disappear as candles develop.
 - **Per-symbol positions**: A symbol with no EA attached won't appear in the positions list.
-- **Grid distance**: Currently static (100 pts). Dynamic adjustment based on news sentiment is planned for v0.16.0.
-- **Gates logic**: H1 RSI, ATH zone, exposure cap are placeholder math. Real enforcement in v0.16.0.
+- **Grid distance**: Currently static (100 pts). Dynamic adjustment based on news sentiment is planned for v0.16.1.
+- **Gates logic**: H1 RSI, ATH zone, exposure cap are placeholder math. Real enforcement in v0.16.1.
 
 ## Roadmap
 
-### v0.16.0 (Next)
+### v0.16.1 (Next)
 - Per-account engine state (Fully-Autonomous toggle per account)
 - AEGIS-faithful strategy parameters (replace "Risk % per trade" / "Daily Loss Limit %")
 - Real `gates()` math: H1 RSI threshold, 4-week ATH zone, exposure cap

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.16.1] - 2026-11-28
+### Added
+- EA version displayed in Account Detail header (e.g., '[EA v0.16.1]').
+- Number formatting: currency values use thousands separator + 2 decimals ($1,234.56); Margin Level % rounded to integer (1234%).
+- Replaced radio buttons with single toggle button (green '✅ Allow Trading' / red '🔒 Monitoring-only').
+- Sequence numbers (#1, #2, #3...) added to Open Positions, Pending Orders, and Position Distances lists.
+- Cache-busted to v0.16.1.
+
+# Changelog
+
 ## [0.16.0] - 2026-11-28
 ### Added
 - **Per-account engine state**: Each account has its own 'Engine Running' toggle (Fully-Autonomous mode).

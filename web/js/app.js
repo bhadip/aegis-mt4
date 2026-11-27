@@ -26,6 +26,14 @@ const PATTERN_INFO = {
     'Three White Soldiers':'Three rising green candles - strong bullish trend.','Three Black Crows':'Three falling red candles - strong bearish trend.'
 };
 
+function formatCurrency(val) {
+    if (val === null || val === undefined) return '-';
+    return '$' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function formatPercent(val) {
+    if (val === null || val === undefined) return '-';
+    return Math.round(val) + '%';
+}
 function formatSymbol(sym) {
     if (!sym) return '\u2014';
     if (sym === '.ND-') return 'ND100';
@@ -155,12 +163,29 @@ async function saveAccountEngine(running) {
     } catch (e) { console.error('saveAccountEngine', e); }
 }
 function setupAccountConfig() {
-    const t = document.getElementById('account-tradeable');
-    const m = document.getElementById('account-monitoring');
+    const toggle = document.getElementById('account-mode-toggle');
     const e = document.getElementById('account-engine');
-    if (t) t.addEventListener('change', () => { if (t.checked) saveAccountTradeable(true); });
-    if (m) m.addEventListener('change', () => { if (m.checked) saveAccountTradeable(false); });
+    if (toggle) {
+        toggle.addEventListener('click', async () => {
+            const newState = !currentAccountTradeable;
+            await saveAccountTradeable(newState);
+            updateToggleButton();
+        });
+    }
     if (e) e.addEventListener('change', () => { saveAccountEngine(e.checked); });
+}
+function updateToggleButton() {
+    const toggle = document.getElementById('account-mode-toggle');
+    if (!toggle) return;
+    if (currentAccountTradeable) {
+        toggle.textContent = '✅ Allow Trading';
+        toggle.style.background = '#10b981';
+        toggle.style.color = '#fff';
+    } else {
+        toggle.textContent = '🔒 Monitoring-only';
+        toggle.style.background = '#ef4444';
+        toggle.style.color = '#fff';
+    }
 }
 
 async function loadAccounts() {
@@ -178,16 +203,14 @@ async function loadAccounts() {
         currentAccountEngine = acct ? acct.engineRunning || false : false;
         syncRadio();
         updateTradeableUI();
+        updateToggleButton();
         if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadDistances(); await loadGates(); }
     } catch (e) { console.error(e); }
 }
 function syncRadio() {
-    const t = document.getElementById('account-tradeable');
-    const m = document.getElementById('account-monitoring');
     const e = document.getElementById('account-engine');
-    if (t) t.checked = currentAccountTradeable;
-    if (m) m.checked = !currentAccountTradeable;
     if (e) e.checked = currentAccountEngine;
+    updateToggleButton();
 }
 function updateTradeableUI() {
     const orderBtn = document.getElementById('place-order');
@@ -283,12 +306,18 @@ async function loadGates() {
         const el = document.getElementById('gates-display');
         if (!r.connected) { el.innerHTML = '<p class="hint">EA not connected for ' + currentAccountId + '</p>'; return; }
         // Update account detail panel
-        document.getElementById('detail-balance').textContent = '$' + (r.balance || 0).toFixed(2);
-        document.getElementById('detail-equity').textContent = '$' + (r.equity || 0).toFixed(2);
-        document.getElementById('detail-free-margin').textContent = '$' + ((r.equity || 0) - (r.margin || 0)).toFixed(2);
-        document.getElementById('detail-margin').textContent = '$' + (r.margin || 0).toFixed(2);
-        document.getElementById('detail-margin-level').textContent = (r.marginLevel || 0).toFixed(1) + '%';
+        document.getElementById('detail-balance').textContent = formatCurrency(r.balance);
+        document.getElementById('detail-equity').textContent = formatCurrency(r.equity);
+        document.getElementById('detail-free-margin').textContent = formatCurrency((r.equity || 0) - (r.margin || 0));
+        document.getElementById('detail-margin').textContent = formatCurrency(r.margin);
+        document.getElementById('detail-margin-level').textContent = formatPercent(r.marginLevel);
         document.getElementById('detail-trades').textContent = r.openOrders || 0;
+        // Display EA version
+        fetch('/api/ea-versions').then(r => r.json()).then(versions => {
+            const ver = versions[currentAccountId] || 'unknown';
+            const el = document.getElementById('ea-version-display');
+            if(el) el.textContent = '[EA v' + ver + ']';
+        }).catch(() => {});
         
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
@@ -375,9 +404,9 @@ async function loadCandles() {
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
-async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map(p => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }
-async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); document.getElementById('orders-list').innerHTML = orders.length ? orders.map(o => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div><div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join('') : '<p class="hint">No pending orders.</p>'; } catch (e) { console.error(e); } }
-async function loadDistances() { try { const distances = await (await fetch('/api/distances?accountId=' + currentAccountId)).json(); document.getElementById('distances-list').innerHTML = distances.length ? distances.map(d => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">Ticket ${d.ticket}</span></div><div class="data-item-details">Distance: ${d.distance} pts</div></div>`).join('') : '<p class="hint">No positions or distance data.</p>'; } catch (e) { console.error(e); } }
+async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); document.getElementById('positions-list').innerHTML = positions.length ? positions.map((p, i) => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">#${i+1} ${p.symbol}</span><span class="data-item-type ${p.type.toLowerCase()}">${p.type}</span></div><div class="data-item-details">${p.lots} lots @ ${p.openPrice} | TP: ${p.tp} | SL: ${p.sl}</div><div class="data-item-header"><span class="data-item-details">Current: ${p.current}</span><span class="data-item-profit ${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</span></div><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></div>`).join('') : '<p class="hint">No positions or EA not connected yet.</p>'; } catch (e) { console.error(e); } }
+async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); document.getElementById('orders-list').innerHTML = orders.length ? orders.map((o, i) => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">#${i+1} ${o.symbol}</span><span class="data-item-type ${o.type.toLowerCase().includes('buy') ? 'buy' : 'sell'}">${o.type}</span></div><div class="data-item-details">${o.lots} lots @ ${o.price} | TP: ${o.tp} | SL: ${o.sl}</div><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></div>`).join('') : '<p class="hint">No pending orders.</p>'; } catch (e) { console.error(e); } }
+async function loadDistances() { try { const distances = await (await fetch('/api/distances?accountId=' + currentAccountId)).json(); document.getElementById('distances-list').innerHTML = distances.length ? distances.map((d, i) => `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">#${i+1} Ticket ${d.ticket}</span></div><div class="data-item-details">Distance: ${d.distance} pts</div></div>`).join('') : '<p class="hint">No positions or distance data.</p>'; } catch (e) { console.error(e); } }
 
 window.focusTrade = function(ticket) { setMode('focus'); setStatus('Focus Mode: Trade #' + ticket, false); };
 function setMode(mode) { chartMode = mode; document.getElementById('mode-overview').classList.toggle('active', mode === 'overview'); document.getElementById('mode-focus').classList.toggle('active', mode === 'focus'); }

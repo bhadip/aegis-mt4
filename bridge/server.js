@@ -26,7 +26,8 @@ const suggestions = [];
 let modeState = { mode: 'semi', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 50, gridMax: 300, gridStepPct: 25, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false } };
 let newsConfig = { enabled: true, scheduleMin: 15, telegramAlert: false, impactThreshold: 'high', keywords: ['CPI','FOMC','NFP','rate','inflation'], feeds: { '.ND-': ['https://www.investing.com/rss/news_285.rss'], 'XAUUSD': ['https://www.investing.com/rss/news_301.rss'] } };
 let accountConfig = { accounts: {} };
-let marginAlertState = {}; // Track margin alert state per account
+let marginAlertState = {};
+let eaVersions = {}; // Track margin alert state per account
 
 try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
@@ -88,6 +89,13 @@ function discoverAccounts(){
     }
   }
   if(configChanged) saveJson('accounts.json', accountConfig);
+  // Read EA version files
+  for(const [acct, info] of out){
+    if(info.connected){
+      const vFile = readJsonIn(info.instance, 'version_'+acct+'.json');
+      if(vFile && vFile.version) eaVersions[acct] = vFile.version;
+    }
+  }
   for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){
     if(!out.has(acct)) out.set(acct, { connected: false, instance: cfg.instance || getInstanceForAccount(acct) });
   }
@@ -178,13 +186,14 @@ function sendTelegram(text){
   }).catch(e=>console.error('Telegram send failed:', e.message));
 }
 
+app.get('/api/ea-versions', (req, res) => res.json(eaVersions));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/accounts', (req, res) => {
   const discovered = discoverAccounts();
   const out = [];
   for(const [acct, info] of discovered){
     const cfg = accountConfig.accounts[acct] || {};
-    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance, engineRunning: cfg.engineRunning || false });
+    out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance, engineRunning: cfg.engineRunning || false, eaVersion: eaVersions[acct] || 'unknown' });
   }
   res.json(out);
 });

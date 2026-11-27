@@ -1,40 +1,27 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.16.0    |
+//|                                  Aegis Trading System v0.16.1    |
 //|  File-transport IPC, multi-TF, per-account, ea-config polling    |
 //+------------------------------------------------------------------+
+#property copyright "Aegis MT4"
+#property link      "https://github.com/bhadip/aegis-mt4"
+#property version   "0.16.1"
+#property description "Autonomous Execution & Grid Intelligence System"
 #property strict
 input int    InpStatePushMs  = 1000;
 input int    InpCandlePushMs = 10000;
 input int    InpPollMs       = 500;
-input int    InpConfigPollMs = 10000;
 
 string RealAccountId;
-int StateC=0, CandleC=0, ConfigC=0;
+int StateC=0, CandleC=0;
 string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
-
-// EA config (from bridge)
-double ConfigBaseLot = 0.01;
-double ConfigGridDistance = 100.0;
-double ConfigEquityMultiplier = 2500.0;
-double ConfigGridMin = 50.0;
-double ConfigGridMax = 300.0;
-double ConfigGridStepPct = 25.0;
-double ConfigATHThreshold = 0.15;
-double ConfigTPMin = 10.0;
-double ConfigTPMax = 100.0;
-double ConfigTier1Mult = 0.60;
-double ConfigTPStep = 0.20;
-double ConfigTPMaxMult = 1.40;
-bool ConfigH1RSIFilter = true;
-double ConfigMinH1RSI = 30.0;
-bool ConfigBasketClose = false;
-bool ConfigDynamicGrid = true;
 
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.16.0] Init. Account=",RealAccountId," Symbol=",Symbol());
+    Print("[AegisMT4 v0.16.1] Init. Account=",RealAccountId," Symbol=",Symbol());
+    // Write version file for bridge to read
+    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.16.1\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }
@@ -55,16 +42,10 @@ string ReadFile(string fname){
 }
 
 void OnTimer(){
-    StateC+=InpPollMs; CandleC+=InpPollMs; ConfigC+=InpPollMs;
+    StateC+=InpPollMs; CandleC+=InpPollMs;
     HandleCommand(); HandleCandleReq();
     if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); WriteDistances(); StateC=0; }
     if(CandleC>=InpCandlePushMs){ PushAllTFs(Symbol()); CandleC=0; }
-    if(ConfigC>=InpConfigPollMs){ PollConfig(); ConfigC=0; }
-}
-
-void PollConfig(){
-    // In v0.16.0, config is pushed from bridge via command file or read from a config file
-    // For now, use defaults (will be enhanced in v0.17.0 with HTTP polling)
 }
 
 void PushAllTFs(string symbol){ int total=0; for(int i=0;i<9;i++) total+=PushCandles(symbol,TFs[i],300); if(total>0) Print("[AegisMT4] Wrote all TFs for ",symbol," (",total," bars)"); }
@@ -155,7 +136,6 @@ void WriteOrders(){
 }
 
 void WriteDistances(){
-    // Calculate distance between current price and each position
     string d="["; bool first=true;
     double cur=MarketInfo(Symbol(),MODE_BID);
     for(int i=0;i<OrdersTotal();i++){

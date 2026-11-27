@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.16.0">
+    <link rel="stylesheet" href="css/style.css?v=0.16.1">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -45,17 +45,14 @@
             </div>
             <div class="panel" id="account-config-panel">
                 <h3>Account Settings</h3>
-                <div style="display:flex; gap:1rem; margin-bottom:0.5rem;">
-                    <label class="check"><input type="radio" name="account-mode" id="account-tradeable" value="tradeable" checked> Allow Trading</label>
-                    <label class="check"><input type="radio" name="account-mode" id="account-monitoring" value="monitoring"> Monitoring-only</label>
-                </div>
+                <button id="account-mode-toggle" class="btn-toggle" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ Allow Trading</button>
                 <div style="margin-top:0.5rem;">
                     <label class="check"><input type="checkbox" id="account-engine"> Engine Running (Fully-Autonomous)</label>
                 </div>
-                <p class="hint">Auto-saves. Engine toggle is per-account.</p>
+                <p class="hint">Auto-saves. Click button to toggle. Engine toggle is per-account.</p>
             </div>
             <div class="panel" id="account-detail-panel">
-                <h3>Account Detail</h3>
+                <h3>Account Detail <span id="ea-version-display" style="font-size:0.8rem; color:var(--accent); margin-left:0.5rem;"></span></h3>
                 <div id="account-detail-content">
                     <div class="detail-row"><span>Balance:</span><span id="detail-balance">-</span></div>
                     <div class="detail-row"><span>Equity:</span><span id="detail-equity">-</span></div>
@@ -167,6 +164,6 @@
             <div class="chart-legend" id="chart-legend"></div>
         </section>
     </main>
-    <script src="js/app.js?v=0.16.0"></script>
+    <script src="js/app.js?v=0.16.1"></script>
 </body>
 </html>
