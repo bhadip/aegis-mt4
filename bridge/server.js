@@ -167,11 +167,14 @@ setInterval(runNewsScanLoop, 5*60000);
 scheduleNews('.ND-'); scheduleNews('XAUUSD');
 
 function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
-  const range = gridMax - gridMin; const step = range / Math.max(1, maxLevels);
+  // Use defaults if values are 0 or missing
+  const min = gridMin || 60;
+  const max = gridMax || 170;
+  const range = max - min; const step = range / Math.max(1, maxLevels);
   const grids = [];
   for(let i=1; i<=maxLevels; i++){
-    const base = gridMin + (i-1)*step;
-    const final = base * (1 + riskScore/200);
+    const base = min + (i-1)*step;
+    const final = base * (1 + (riskScore||50)/200);
     grids.push({ level:i, base:Math.round(base), min:Math.round(base), max:Math.round(base + range*0.5), final:Math.round(final) });
   }
   return grids;

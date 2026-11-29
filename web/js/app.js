@@ -566,12 +566,15 @@ function applyFocusLines() {
     console.log('[FOCUS] openT=', openT, 'firstCandle=', candleData[0].time, 'lastCandle=', candleData[candleData.length-1].time, 'serverOffset=', serverOffset);
     const entryData = [];
     const tpData = [];
-    if (candleData.length && candleData[0].time > openT) {
-        entryData.push({ time: candleData[0].time, value: focusPosition.openPrice });
-        tpData.push({ time: candleData[0].time, value: focusPosition.tp });
-    }
+    // If openT is before first candle, use first candle time
+    const effectiveOpenT = openT < candleData[0].time ? candleData[0].time : openT;
+    // If openT is after last candle, use last candle time (position just opened)
+    const clampedOpenT = effectiveOpenT > candleData[candleData.length-1].time ? candleData[candleData.length-1].time : effectiveOpenT;
+    
+    console.log('[FOCUS] openT=', openT, 'effectiveOpenT=', effectiveOpenT, 'clampedOpenT=', clampedOpenT, 'firstCandle=', candleData[0].time, 'lastCandle=', candleData[candleData.length-1].time);
+    
     for (const c of candleData) {
-        if (c.time >= openT) {
+        if (c.time >= clampedOpenT) {
             entryData.push({ time: c.time, value: focusPosition.openPrice });
             tpData.push({ time: c.time, value: focusPosition.tp });
         }
