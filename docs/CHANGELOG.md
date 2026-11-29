@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.17.1] - 2026-11-28
+### Fixed
+- Fixed mode buttons: AI Assist now active by default on load.
+- Fixed Focus mode: Entry/TP lines now start from openTime, not end-to-end.
+- Fixed Focus mode: Now switches chart to position's symbol automatically.
+- Added news detail panel in bottom-right frame with clickable headlines.
+- Removed Engine Running checkbox; added tooltip to Trading Mode header.
+- Converted positions/orders to sortable tables with ID, open time, floating $.
+- Removed Position Distances panel (integrated into positions table).
+- Fixed grid config endpoint to return proper data.
+- Fixed EA version detection (now reads version_<acct>.json from all subdirs).
+- Fixed instance name mapping (Default/CT now correct).
+- Fixed initial load: now restores last-used symbol/timeframe from localStorage.
+- Converted Account Detail to table format with decimal-aligned numbers.
+- News scan detail now shows in bottom-right frame when Enabled.
+- Cache-busted to v0.17.1.
+
+# Changelog
+
 ## [0.17.0] - 2026-11-28
 ### Added
 - **AI Assist mode** (renamed from Semi-Autonomous): H1 50 EMA bias + M15 liquidity sweep detection + pattern dominance → Setup Ready / TP Adjustment / Buy-Limit Adjustment / Manual Close / Convert to Swing alerts with Execute/Dismiss buttons.

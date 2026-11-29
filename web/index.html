@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.0">
+    <link rel="stylesheet" href="css/style.css?v=0.17.1">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -40,7 +40,7 @@
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
             <div class="panel">
-                <h3>Trading Mode</h3>
+                <h3 title="Engine toggle is per-account">Trading Mode</h3>
                 <div class="toggle-group">
                     <button id="mode-ai" class="active">🤖 AI Assist</button>
                     <button id="mode-auto">⚡ Autonomous</button>
@@ -56,20 +56,19 @@
             <div class="panel" id="account-config-panel">
                 <h3>Account Settings</h3>
                 <button id="account-mode-toggle" class="btn-toggle" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ Allow Trading</button>
-                <div style="margin-top:0.5rem;"><label class="check"><input type="checkbox" id="account-engine"> Engine Running (Autonomous)</label></div>
-                <p class="hint">Auto-saves. Engine toggle is per-account.</p>
+                <p class="hint">Auto-saves. Click button to toggle.</p>
             </div>
             <div class="panel" id="account-detail-panel">
                 <h3>Account Detail <span id="ea-version-display" style="font-size:0.8rem; color:var(--accent); margin-left:0.5rem;"></span></h3>
-                <div id="account-detail-content">
-                    <div class="detail-row"><span>Balance:</span><span id="detail-balance">-</span></div>
-                    <div class="detail-row"><span>Equity:</span><span id="detail-equity">-</span></div>
-                    <div class="detail-row"><span>Free Margin:</span><span id="detail-free-margin">-</span></div>
-                    <div class="detail-row"><span>Margin:</span><span id="detail-margin">-</span></div>
-                    <div class="detail-row"><span>Margin Level:</span><span id="detail-margin-level">-</span></div>
-                    <div class="detail-row"><span>Open Trades:</span><span id="detail-trades">-</span></div>
-                    <div class="detail-row"><span>Risk Score:</span><span id="detail-risk">-</span></div>
-                </div>
+                <table class="detail-table">
+                    <tr><td>Balance:</td><td id="detail-balance" class="num">-</td></tr>
+                    <tr><td>Equity:</td><td id="detail-equity" class="num">-</td></tr>
+                    <tr><td>Free Margin:</td><td id="detail-free-margin" class="num">-</td></tr>
+                    <tr><td>Margin:</td><td id="detail-margin" class="num">-</td></tr>
+                    <tr><td>Margin Level:</td><td id="detail-margin-level" class="num">-</td></tr>
+                    <tr><td>Open Trades:</td><td id="detail-trades" class="num">-</td></tr>
+                    <tr><td>Risk Score:</td><td id="detail-risk" class="num">-</td></tr>
+                </table>
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
@@ -133,7 +132,6 @@
                         <button id="news-scan-now" class="btn-draw">Scan Now</button>
                     </div>
                 </div>
-                <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
             </div>
             <div class="panel" id="semi-drawing">
                 <h3>Drawing Tools</h3>
@@ -171,14 +169,13 @@
             <div class="splitter" id="splitter"></div>
             <div class="details-frame" id="details-frame">
                 <div class="details-inner">
-                    <div class="panel"><h3>Open Positions</h3><div id="positions-list" class="data-list"></div></div>
-                    <div class="panel"><h3>Pending Orders</h3><div id="orders-list" class="data-list"></div></div>
-                    <div class="panel"><h3>Position Distances</h3><div id="distances-list" class="data-list"></div></div>
-                    <div class="panel"><h3>Transaction Logs</h3><div id="logs-list" class="data-list"></div></div>
+                    <div class="panel"><h3>Open Positions</h3><div id="positions-table" class="sortable-table"></div></div>
+                    <div class="panel"><h3>Pending Orders</h3><div id="orders-table" class="sortable-table"></div></div>
+                    <div class="panel" id="news-detail-panel" style="display:none;"><h3>News Detail</h3><div id="news-detail-content" class="data-list"></div></div>
                 </div>
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.0"></script>
+    <script src="js/app.js?v=0.17.1"></script>
 </body>
 </html>

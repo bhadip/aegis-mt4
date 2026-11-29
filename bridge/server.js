@@ -19,8 +19,8 @@ app.use((err, req, res, next) => {
 
 const commandQueues = new Map();
 const suggestions = [];
-const alerts = []; // AI Assist alerts
-let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, gridStepPct: 25, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false } };
+const alerts = [];
+let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, gridStepPct: 25, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
 let newsConfig = { enabled: true, telegramAlert: true, presets: {
   '.ND-': { activeKeywords: ['Tech','AI','Earnings','FOMC','Powell','Semiconductor'], inactiveKeywords: ['Apple','Cloud','Microsoft','Nvidia','Software'], activeFeeds: ['https://www.cnbc.com/id/100003114/device/rss/rss.html','https://www.investing.com/rss/news.rss'], inactiveFeeds: ['https://feeds.a.dj.com/rss/RSSMarketsMain.xml'], busyMin: 120, quietMin: 240, customKeywords: [], customFeeds: [] },
   'XAUUSD': { activeKeywords: ['Inflation','Fed','Interest Rates','DXY','Treasury Yields','Safe Haven','CPI','NFP'], inactiveKeywords: ['BRICS','Central Bank','Dollar Index','Geopolitics','Gold ETF','Mining','Oil','Silver'], activeFeeds: ['https://www.forexlive.com/feed/','https://www.investing.com/rss/commodities.rss'], inactiveFeeds: [], busyMin: 60, quietMin: 120, customKeywords: [], customFeeds: [] }
@@ -28,13 +28,14 @@ let newsConfig = { enabled: true, telegramAlert: true, presets: {
 let accountConfig = { accounts: {} };
 let marginAlertState = {};
 let eaVersions = {};
-let riskScores = {}; // instrument -> {score, headlines, avgSent, lastScan, stale}
-let gridConfigs = {}; // acct -> {grids:[...], riskScore}
+let riskScores = {};
+let gridConfigs = {};
 
 try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
 try { marginAlertState = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'margin_alerts.json'),'utf8')); } catch(_){}
+try { const saved = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'alerts.json'),'utf8')); if(Array.isArray(saved)) alerts.push(...saved); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
 function getSubdirs(){ try { return fs.readdirSync(EA_DIR).filter(f=>fs.statSync(path.join(EA_DIR,f)).isDirectory()); } catch(e){ return []; } }
@@ -98,7 +99,7 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
-// ---- News Sentiment Engine ----
+// News Sentiment Engine
 const BULLISH_WORDS = ['beat','higher','growth','surge','rally','record','bullish','up','gain','soar','rise','positive','strong'];
 const BEARISH_WORDS = ['miss','lower','fall','drop','bearish','down','loss','plunge','slump','jitters','weak','negative','cut'];
 function scoreHeadline(title, activeKw){
@@ -128,7 +129,6 @@ async function scanNews(instrument){
       if(res.matched){ matchedCount++; totalSent += res.sentiment; headlines.push({title: it.title, link: it.link, pub: it.pub, sentiment: res.sentiment}); }
     }
   }
-  // Risk Score: 50 - (sentiment*10), clamped 0-100. Bearish (negative sent) -> high risk.
   let risk = 50 - (totalSent * 10); risk = Math.max(0, Math.min(100, risk));
   const avgSent = matchedCount ? (totalSent/matchedCount) : 0;
   const prev = riskScores[instrument] || {};
@@ -136,7 +136,7 @@ async function scanNews(instrument){
   riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: Date.now(), stale };
   return riskScores[instrument];
 }
-function isBusy(){ const h = new Date().getUTCHours(); return h >= 13 && h <= 21; } // rough US session
+function isBusy(){ const h = new Date().getUTCHours(); return h >= 13 && h <= 21; }
 function getSchedule(instrument){ const cfg = newsConfig.presets[instrument] || {}; return isBusy() ? (cfg.busyMin||60) : (cfg.quietMin||120); }
 async function runNewsScanLoop(){
   if(!newsConfig.enabled) return;
@@ -157,17 +157,16 @@ async function runNewsScanLoop(){
     }
   }
 }
-// Schedule per-instrument
 const scanTimers = {};
 function scheduleNews(instrument){
   if(scanTimers[instrument]) clearTimeout(scanTimers[instrument]);
   const mins = getSchedule(instrument);
   scanTimers[instrument] = setTimeout(async ()=>{ await runNewsScanLoop(); scheduleNews(instrument); }, mins*60000);
 }
-setInterval(runNewsScanLoop, 5*60000); // fallback every 5 min
+setInterval(runNewsScanLoop, 5*60000);
 scheduleNews('.ND-'); scheduleNews('XAUUSD');
 
-// ---- Grid Distance Calculation ----
+// Grid Distance Calculation
 function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
   const range = gridMax - gridMin; const step = range / Math.max(1, maxLevels);
   const grids = [];
@@ -181,11 +180,10 @@ function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
 function updateGridConfigs(){
   const accounts = discoverAccounts();
   const strat = modeState.strategy;
-  const maxLevels = 4; // default grid gaps
+  const maxLevels = 4;
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
     const subdir = getInstanceForAccount(acct); if(!subdir) continue;
-    // find symbol from candles
     let symbol = null; for(const f of listFilesIn(subdir)){ const m=f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$')); if(m){ symbol=m[1]; break; } }
     if(!symbol) continue;
     const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
@@ -198,11 +196,10 @@ function updateGridConfigs(){
 }
 setInterval(updateGridConfigs, 10000);
 
-// ---- Alerts ----
+// Alerts
 function pushAlert(a){ a.id = Date.now().toString()+Math.random().toString(36).slice(2,6); a.ts = Date.now(); a.status='PENDING'; alerts.unshift(a); if(alerts.length>50) alerts.pop(); saveJson('alerts.json', alerts.slice(0,50)); }
-try { const saved = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'alerts.json'),'utf8')); if(Array.isArray(saved)) alerts.push(...saved); } catch(_){}
 
-// ---- Margin Alerts ----
+// Margin Alerts
 function checkMarginAlerts(){
   if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
   const accounts = discoverAccounts();
@@ -221,9 +218,21 @@ function checkMarginAlerts(){
 setInterval(checkMarginAlerts, 60000);
 function sendTelegram(text){ if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text})}).catch(e=>console.error('TG',e.message)); }
 
-// ---- APIs ----
+// APIs
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
-app.get('/api/ea-versions', (req, res) => res.json(eaVersions));
+app.get('/api/ea-versions', (req, res) => {
+  // Scan all subdirs for version files
+  for(const subdir of getSubdirs()){
+    for(const f of listFilesIn(subdir)){
+      const m = f.match(/^version_(\d+)\.json$/);
+      if(m){
+        const v = readJsonIn(subdir, f);
+        if(v && v.version) eaVersions[m[1]] = v.version;
+      }
+    }
+  }
+  res.json(eaVersions);
+});
 app.get('/api/accounts', (req, res) => {
   const discovered = discoverAccounts(); const out = [];
   for(const [acct, info] of discovered){ const cfg = accountConfig.accounts[acct] || {}; out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance, engineRunning: cfg.engineRunning || false, eaVersion: eaVersions[acct] || 'unknown' }); }

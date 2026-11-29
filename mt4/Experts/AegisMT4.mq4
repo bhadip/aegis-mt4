@@ -1,18 +1,17 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.17.0    |
-//|   AI Assist: openTime, Lookback Range, Grid enforcement, LR      |
+//|                                  Aegis Trading System v0.17.1    |
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version   "0.17.0"
+#property version   "0.17.1"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
 input int    InpCandlePushMs = 10000;
 input int    InpPollMs       = 500;
-input int    InpLRWeeks      = 4;     // Lookback Range weeks (Y)
-input double InpATRPct       = 85.0;  // Max % of LR for new entries (X)
+input int    InpLRWeeks      = 4;
+input double InpATRPct       = 85.0;
 
 string RealAccountId;
 int StateC=0, CandleC=0;
@@ -21,8 +20,8 @@ string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.17.0] Init. Account=",RealAccountId," Symbol=",Symbol());
-    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.0\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
+    Print("[AegisMT4 v0.17.1] Init. Account=",RealAccountId," Symbol=",Symbol());
+    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.1\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }
@@ -58,27 +57,22 @@ void HandleCommand(){
     if(action=="OPEN"){
         string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
         double lots=StrToDouble(ExtractJsonString(c,"lots")); double sl=StrToDouble(ExtractJsonString(c,"sl")); double tp=StrToDouble(ExtractJsonString(c,"tp"));
-        // LONG ONLY enforcement
-        if(type!="BUY"){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":100,\"msg\":\"LONG ONLY strategy\"}"); FileDelete(f,0); return; }
-        // Exposure cap check
+        if(type!="BUY"){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":100,\"msg\":\"LONG ONLY\"}"); FileDelete(f,0); return; }
         double eq=AccountEquity(); double mult=ReadConfigNum("equityMultiplier",2500.0);
         double maxLots=MathFloor(eq/mult)*0.01;
-        if(lots>maxLots){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":101,\"msg\":\"Exposure cap breached\"}"); FileDelete(f,0); return; }
-        // Grid distance check (read grid_config from bridge)
+        if(lots>maxLots){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":101,\"msg\":\"Exposure cap\"}"); FileDelete(f,0); return; }
         string gc=ReadFile("grid_config_"+RealAccountId+".json");
         int posCount=CountOpenPositions(symbol);
         if(posCount>0 && StringLen(gc)>0){
             double minDist=GridMinForLevel(gc,posCount+1);
             double cur=MarketInfo(symbol,MODE_BID);
-            // find nearest open price
             double nearest=1e9;
             for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES)&&OrderSymbol()==symbol&&OrderType()==OP_BUY){ double d=MathAbs(cur-OrderOpenPrice()); if(d<nearest) nearest=d; } }
             double pts=nearest/Point;
-            if(pts < minDist){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":102,\"msg\":\"Grid distance violation\"}"); FileDelete(f,0); return; }
+            if(pts < minDist){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":102,\"msg\":\"Grid distance\"}"); FileDelete(f,0); return; }
         }
-        // ATR/LR % check
         double lr=ReadLR(symbol);
-        if(lr>0){ double thr=lr*InpATRPct/100.0; double cur2=MarketInfo(symbol,MODE_BID); double ath=ReadLRATH(symbol); if(ath>0 && cur2 > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"Price too high vs LR\"}"); FileDelete(f,0); return; } }
+        if(lr>0){ double thr=lr*InpATRPct/100.0; double cur2=MarketInfo(symbol,MODE_BID); double ath=ReadLRATH(symbol); if(ath>0 && cur2 > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); FileDelete(f,0); return; } }
         double price=MarketInfo(symbol,MODE_ASK);
         int ticket=OrderSend(symbol,OP_BUY,lots,NormalizeDouble(price,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
         int err=GetLastError();
@@ -95,7 +89,6 @@ void HandleCandleReq(){
 
 int CountOpenPositions(string symbol){ int n=0; for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES)&&OrderSymbol()==symbol&&OrderType()==OP_BUY) n++; } return n; }
 double GridMinForLevel(string gc, int level){
-    // parse grid_config: {"grids":[{"level":1,"final":88},...]}
     string key="\"level\":"+IntegerToString((long)level);
     int idx=StringFind(gc,key); if(idx<0) return 0;
     int fidx=StringFind(gc,"\"final\":",idx); if(fidx<0) return 0;
@@ -116,11 +109,7 @@ int PushCandles(string symbol, string tf, int count){
     for(int shift=count-1; shift>=0; shift--){
         datetime t=iTime(symbol,period,shift); if(t==0) continue;
         if(StringLen(arr)>1) arr+=",";
-        arr+="{\"time\":"+IntegerToString((long)t)+
-             ",\"open\":"+DoubleToString(iOpen(symbol,period,shift),Digits())+
-             ",\"high\":"+DoubleToString(iHigh(symbol,period,shift),Digits())+
-             ",\"low\":"+DoubleToString(iLow(symbol,period,shift),Digits())+
-             ",\"close\":"+DoubleToString(iClose(symbol,period,shift),Digits())+"}";
+        arr+="{\"time\":"+IntegerToString((long)t)+",\"open\":"+DoubleToString(iOpen(symbol,period,shift),Digits())+",\"high\":"+DoubleToString(iHigh(symbol,period,shift),Digits())+",\"low\":"+DoubleToString(iLow(symbol,period,shift),Digits())+",\"close\":"+DoubleToString(iClose(symbol,period,shift),Digits())+"}";
         got++;
     }
     arr+="]";
@@ -131,11 +120,7 @@ int PushCandles(string symbol, string tf, int count){
 void WriteState(){
     double ml=AccountMargin()>0?AccountEquity()/AccountMargin()*100.0:100000.0;
     long off=(long)(TimeCurrent()-TimeGMT());
-    string s="{\"accountId\":\""+RealAccountId+"\",\"balance\":"+DoubleToString(AccountBalance(),2)+
-             ",\"equity\":"+DoubleToString(AccountEquity(),2)+",\"margin\":"+DoubleToString(AccountMargin(),2)+
-             ",\"freeMargin\":"+DoubleToString(AccountFreeMargin(),2)+
-             ",\"marginLevel\":"+DoubleToString(ml,2)+",\"openOrders\":"+IntegerToString(OrdersTotal())+
-             ",\"serverOffset\":"+IntegerToString(off)+"}";
+    string s="{\"accountId\":\""+RealAccountId+"\",\"balance\":"+DoubleToString(AccountBalance(),2)+",\"equity\":"+DoubleToString(AccountEquity(),2)+",\"margin\":"+DoubleToString(AccountMargin(),2)+",\"freeMargin\":"+DoubleToString(AccountFreeMargin(),2)+",\"marginLevel\":"+DoubleToString(ml,2)+",\"openOrders\":"+IntegerToString(OrdersTotal())+",\"serverOffset\":"+IntegerToString(off)+"}";
     WriteAtomic("state_"+RealAccountId+".json", s);
 }
 void WritePositions(){
@@ -145,14 +130,7 @@ void WritePositions(){
             int ot=OrderType(); if(ot!=OP_BUY) continue;
             if(!first) p+=","; first=false;
             double prof=OrderProfit()+OrderSwap()+OrderCommission();
-            p+="{\"ticket\":"+IntegerToString((long)OrderTicket())+",\"symbol\":\""+Symbol()+
-               "\",\"type\":\"BUY\",\"lots\":"+DoubleToString(OrderLots(),2)+
-               ",\"openPrice\":"+DoubleToString(OrderOpenPrice(),Digits())+
-               ",\"sl\":"+DoubleToString(OrderStopLoss(),Digits())+
-               ",\"tp\":"+DoubleToString(OrderTakeProfit(),Digits())+
-               ",\"current\":"+DoubleToString(MarketInfo(Symbol(),MODE_BID),Digits())+
-               ",\"profit\":"+DoubleToString(prof,2)+
-               ",\"openTime\":"+IntegerToString((long)OrderOpenTime())+"}";
+            p+="{\"ticket\":"+IntegerToString((long)OrderTicket())+",\"symbol\":\""+Symbol()+"\",\"type\":\"BUY\",\"lots\":"+DoubleToString(OrderLots(),2)+",\"openPrice\":"+DoubleToString(OrderOpenPrice(),Digits())+",\"sl\":"+DoubleToString(OrderStopLoss(),Digits())+",\"tp\":"+DoubleToString(OrderTakeProfit(),Digits())+",\"current\":"+DoubleToString(MarketInfo(Symbol(),MODE_BID),Digits())+",\"profit\":"+DoubleToString(prof,2)+",\"openTime\":"+IntegerToString((long)OrderOpenTime())+"}";
         }
     }
     p+="]"; WriteAtomic("positions_"+RealAccountId+"_"+Symbol()+".json", p);
@@ -165,12 +143,7 @@ void WriteOrders(){
             if(ot==OP_BUYLIMIT) tn="BUY LIMIT"; else if(ot==OP_SELLLIMIT) tn="SELL LIMIT";
             else if(ot==OP_BUYSTOP) tn="BUY STOP"; else if(ot==OP_SELLSTOP) tn="SELL STOP"; else continue;
             if(!first) o+=","; first=false;
-            o+="{\"ticket\":"+IntegerToString((long)OrderTicket())+",\"symbol\":\""+Symbol()+
-               "\",\"type\":\""+tn+"\",\"lots\":"+DoubleToString(OrderLots(),2)+
-               ",\"price\":"+DoubleToString(OrderOpenPrice(),Digits())+
-               ",\"sl\":"+DoubleToString(OrderStopLoss(),Digits())+
-               ",\"tp\":"+DoubleToString(OrderTakeProfit(),Digits())+
-               ",\"openTime\":"+IntegerToString((long)OrderOpenTime())+"}";
+            o+="{\"ticket\":"+IntegerToString((long)OrderTicket())+",\"symbol\":\""+Symbol()+"\",\"type\":\""+tn+"\",\"lots\":"+DoubleToString(OrderLots(),2)+",\"price\":"+DoubleToString(OrderOpenPrice(),Digits())+",\"sl\":"+DoubleToString(OrderStopLoss(),Digits())+",\"tp\":"+DoubleToString(OrderTakeProfit(),Digits())+",\"openTime\":"+IntegerToString((long)OrderOpenTime())+"}";
         }
     }
     o+="]"; WriteAtomic("orders_"+RealAccountId+"_"+Symbol()+".json", o);
@@ -189,8 +162,7 @@ void WriteDistances(){
     d+="]"; WriteAtomic("distances_"+RealAccountId+"_"+Symbol()+".json", d);
 }
 void WriteLR(){
-    // Lookback Range = ATH - ATL over InpLRWeeks on D1
-    int bars=(int)(InpLRWeeks*5); // ~5 trading days/week
+    int bars=(int)(InpLRWeeks*5);
     double ath=-1e9, atl=1e9;
     for(int shift=bars-1; shift>=0; shift--){
         double h=iHigh(Symbol(),PERIOD_D1,shift); double l=iLow(Symbol(),PERIOD_D1,shift);
@@ -198,8 +170,7 @@ void WriteLR(){
         if(h>ath) ath=h; if(l<atl) atl=l;
     }
     double lr=ath-atl;
-    string s="{\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\",\"weeks\":"+IntegerToString((long)InpLRWeeks)+
-             ",\"ath\":"+DoubleToString(ath,Digits())+",\"atl\":"+DoubleToString(atl,Digits())+",\"lr\":"+DoubleToString(lr,Digits())+"}";
+    string s="{\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\",\"weeks\":"+IntegerToString((long)InpLRWeeks)+",\"ath\":"+DoubleToString(ath,Digits())+",\"atl\":"+DoubleToString(atl,Digits())+",\"lr\":"+DoubleToString(lr,Digits())+"}";
     WriteAtomic("lr_"+RealAccountId+"_"+Symbol()+".json", s);
 }
 
