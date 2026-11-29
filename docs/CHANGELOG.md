@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.17.11] - 2026-11-29
+### Fixed
+- **Header layout**: News summary now on right side using 2-column table (60%/40% split).
+- **Grid Max logic**: Grid Max now correctly represents last grid's max distance at 100% risk. Formula: base_N = GridMax/1.5, then interpolate backwards.
+- **Grid count**: Auto-calculated from Equity/Multiplier. If equity=$3000, multiplier=$750, capped lot=0.04, with 0.01 lot size = 4 positions = 3 grids.
+- **Grid table live update**: Updates 500ms after user changes Grid Min/Max/LR settings.
+- **Grid table header**: Shows symbol, risk score, number of grids, max positions.
+- **Target Profit**: Now calculates on initial load and all input changes.
+- **Focus mode flashing**: Stronger guard - only applies once per ticket change.
+- EA version bumped to 0.17.11 (version string only).
+- Cache-busted to v0.17.11.
+
+# Changelog
+
 ## [0.17.10] - 2026-11-29
 ### Fixed
 - **Focus mode flashing**: Fixed with ticket-based guard - applyFocusLines() now skips if same ticket. View only resets on initial load.

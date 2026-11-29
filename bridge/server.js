@@ -172,11 +172,17 @@ function scheduleNews(instrument){
 setInterval(runNewsScanLoop, 5*60000);
 scheduleNews('.ND-'); scheduleNews('XAUUSD');
 
-function calculateGrids(gridMin, gridMax, maxLevels, symbol){
+function calculateGrids(gridMin, gridMax, numGrids, symbol, equity, multiplier){
   const min = gridMin || 60;
   const max = gridMax || 170;
-  const range = max - min;
-  // gridStepPct removed - auto-calculated as range/maxLevels
+  const n = Math.max(1, numGrids || 3);
+  
+  // Grid Min = Grid 1 distance at 0% risk
+  // Grid Max = Grid N distance at 100% risk
+  // At 100% risk: base_N * 1.5 = Grid Max, so base_N = Grid Max / 1.5
+  const baseLast = max / 1.5;
+  const baseFirst = min;  // At 0% risk, base = final
+  const step = n > 1 ? (baseLast - baseFirst) / (n - 1) : 0;
   
   // Get historical risk score range for this symbol (last 4 weeks)
   let riskMin = 35, riskMax = 70;  // Default range
@@ -184,7 +190,6 @@ function calculateGrids(gridMin, gridMax, maxLevels, symbol){
     const scores = riskScoreHistory[symbol].map(h => h.score);
     riskMin = Math.min(...scores);
     riskMax = Math.max(...scores);
-    // Ensure minimum range width
     if(riskMax - riskMin < 35){
       const mid = (riskMin + riskMax) / 2;
       riskMin = Math.max(0, mid - 17.5);
@@ -192,11 +197,9 @@ function calculateGrids(gridMin, gridMax, maxLevels, symbol){
     }
   }
   
-  const step = range / Math.max(1, maxLevels);
   const grids = [];
-  for(let i=1; i<=maxLevels; i++){
-    const base = min + (i-1)*step;
-    // Calculate min/max based on risk score range
+  for(let i=1; i<=n; i++){
+    const base = baseFirst + (i-1)*step;
     const minWithRisk = base * (1 + riskMin/200);
     const maxWithRisk = base * (1 + riskMax/200);
     const currentRisk = riskScores[symbol] ? riskScores[symbol].score : 50;
@@ -214,10 +217,20 @@ function calculateGrids(gridMin, gridMax, maxLevels, symbol){
 function buildGridConfig(acct, symbol){
   const subdir = getInstanceForAccount(acct);
   const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
-  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, symbol);
-  const result = { symbol, riskScore:rs, grids };
+  
+  // Calculate number of grids from equity and multiplier
+  const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
+  const equity = st ? st.equity : 3000;
+  const multiplier = modeState.strategy.equityMultiplier || 2500;
+  const cappedLot = Math.floor(equity / multiplier) * 0.01;
+  const lotPerTrade = modeState.strategy.baseLot || 0.01;
+  const maxPositions = Math.floor(cappedLot / lotPerTrade);
+  const numGrids = Math.max(1, maxPositions - 1);
+  
+  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, numGrids, symbol, equity, multiplier);
+  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2) };
   gridConfigs[acct+'_'+symbol] = result;
-  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids });
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions });
   return result;
 }
 function updateGridConfigs(){

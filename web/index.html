@@ -5,20 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.10">
+    <link rel="stylesheet" href="css/style.css?v=0.17.11">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
     <header>
         <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
         <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
-        <div class="header-left">
-            <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
-            <p id="account-status">Connecting...</p>
-        </div>
-        <div class="header-right">
-            <div id="news-summary"></div>
-        </div>
+        <table class="header-table">
+            <tr>
+                <td class="header-left">
+                    <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
+                    <p id="account-status">Connecting...</p>
+                </td>
+                <td class="header-right">
+                    <div id="news-summary"></div>
+                </td>
+            </tr>
+        </table>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
     <div id="tooltip" class="tooltip" hidden></div>
@@ -96,9 +100,9 @@
                 <button id="strat-save" class="btn-primary">Save Strategy</button>
             </div>
             <div class="panel" id="grid-settings-panel">
-                <h3>Grid Settings</h3>
-                <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="60">
-                <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="170">
+                <h3>Grid Settings <span id="grid-symbol-label" style="font-size:0.85rem; color:var(--accent);"></span></h3>
+                <label>Grid Min (pts) - at 0% risk</label><input type="number" id="strat-grid-min" step="1" value="60">
+                <label>Grid Max (pts) - at 100% risk, last grid</label><input type="number" id="strat-grid-max" step="1" value="170">
                 <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR)</h4>
                 <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
                 <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
@@ -178,6 +182,6 @@
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.10"></script>
+    <script src="js/app.js?v=0.17.11"></script>
 </body>
 </html>

@@ -413,6 +413,13 @@ function setupStrategy() {
     };
     document.getElementById('strat-save').addEventListener('click', saveStrategy);
     document.getElementById('strat-save-grid').addEventListener('click', saveStrategy);
+    // Live update grid table when settings change
+    ['strat-grid-min', 'strat-grid-max', 'strat-lr-weeks', 'strat-atr-pct'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => {
+            clearTimeout(window._gridUpdateTimeout);
+            window._gridUpdateTimeout = setTimeout(() => loadGridTable(), 500);
+        });
+    });
 }
 function loadStrategyFields(s) {
     if (!s) return;
@@ -437,10 +444,12 @@ async function loadLR() {
 async function loadGridTable() {
     try {
         const symbol = document.getElementById('symbol-select').value || '.ND-';
-        const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId + '&symbol=' + symbol)).json();
+        const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId + '&symbol=' + symbol + '&t=' + Date.now())).json();
         const el = document.getElementById('grid-table'); if (!el) return;
         if (!d || !d.grids || d.grids.length === 0) { el.innerHTML = '<p class="hint">No grid config (EA not connected or no strategy saved)</p>'; return; }
-        el.innerHTML = `<div style="font-size:0.85rem;color:var(--accent);margin-bottom:0.5rem;">Risk Score: ${d.riskScore||50}/100</div><table class="grid-tbl"><tr><th>Grid</th><th>Min</th><th>Max</th><th>Current</th></tr>${d.grids.map(g => `<tr><td>${g.level}</td><td>${g.min||0}</td><td>${g.max||0}</td><td><strong>${g.final||0}</strong></td></tr>`).join('')}</table>`;
+        const symbolLabel = document.getElementById('grid-symbol-label');
+        if(symbolLabel) symbolLabel.textContent = `(${d.symbol})`;
+        el.innerHTML = `<div style="font-size:0.85rem;color:var(--accent);margin-bottom:0.5rem;">Risk Score: ${d.riskScore||50}/100 · Grids: ${d.numGrids||d.grids.length} · Max Positions: ${d.maxPositions||'N/A'}</div><table class="grid-tbl"><tr><th>Grid</th><th>Min (0% risk)</th><th>Max (100% risk)</th><th>Current</th></tr>${d.grids.map(g => `<tr><td>${g.level}</td><td>${g.min||0}</td><td>${g.max||0}</td><td><strong>${g.final||0}</strong></td></tr>`).join('')}</table>`;
     } catch (e) { console.error(e); }
 }
 
@@ -548,6 +557,8 @@ function wireUI() {
     document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad = true; userZoomed = false; suggestedBL = 0; suggestedTP = 0; loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; userZoomed = false; loadCandles(); });
     document.getElementById('lot-size').addEventListener('input', calculateTargetProfit);
+    // Also calculate on initial load
+    setTimeout(calculateTargetProfit, 500);
     document.getElementById('place-order').addEventListener('click', placeOrder);
 }
 
@@ -604,10 +615,12 @@ async function loadCandles() {
 }
 function clearFocusLines() { if (focusEntrySeries) { try { chart.removeSeries(focusEntrySeries); } catch(e){} focusEntrySeries = null; } if (focusTpSeries) { try { chart.removeSeries(focusTpSeries); } catch(e){} focusTpSeries = null; } }
 let lastFocusTicket = null;
+let focusApplyCount = 0;
 function applyFocusLines() {
     if (!focusPosition) return;
-    // Only re-apply if ticket changed (avoid flashing)
-    if (String(focusPosition.ticket) === String(lastFocusTicket) && focusEntrySeries) return;
+    focusApplyCount++;
+    // Only apply once per ticket change
+    if (String(focusPosition.ticket) === String(lastFocusTicket) && focusEntrySeries && focusApplyCount > 1) return;
     lastFocusTicket = focusPosition.ticket;
     clearFocusLines();
     if (!candleData.length) { console.log('[FOCUS] candleData empty'); return; }

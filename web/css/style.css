@@ -238,3 +238,10 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .header-left { flex: 1; }
 .header-right { flex: 0 0 auto; min-width: 200px; }
 #news-summary { line-height: 1.4; }
+
+header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; background: #0f172a; border-bottom: 1px solid #1e293b; }
+.header-table { flex: 1; border-collapse: collapse; }
+.header-table td { vertical-align: middle; padding: 0; }
+.header-left { width: 60%; }
+.header-right { width: 40%; text-align: right; }
+#news-summary { font-size: 0.85rem; line-height: 1.3; }
