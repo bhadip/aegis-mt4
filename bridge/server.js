@@ -258,7 +258,23 @@ app.post('/api/news/config', (req, res) => {
   res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
-app.get('/api/grid-config', (req, res) => { const {accountId}=req.query; if(!accountId) return res.json(Object.values(gridConfigs)); const gc = gridConfigs[accountId]; if(gc) return res.json(gc); const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); if(!syms.length) return res.json(null); const symbol=syms[0]; const rs=riskScores[symbol]?riskScores[symbol].score:50; const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs); return res.json({symbol, riskScore:rs, grids}); });
+app.get('/api/grid-config', (req, res) => {
+  const {accountId}=req.query;
+  if(!accountId) return res.json(Object.values(gridConfigs));
+  const gc = gridConfigs[accountId];
+  if(gc) return res.json(gc);
+  const subdir=getInstanceForAccount(accountId);
+  if(!subdir) return res.json(null);
+  const syms=symbolsFor(accountId);
+  if(!syms.length) return res.json(null);
+  const symbol=syms[0];
+  const rs=riskScores[symbol]?riskScores[symbol].score:50;
+  const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
+  const result = {symbol, riskScore:rs, grids};
+  atomicWriteIn(subdir, 'grid_config_'+accountId+'.json', { accountId, symbol, riskScore:rs, grids });
+  gridConfigs[accountId] = result;
+  return res.json(result);
+});
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
 async function scanInstrument(instrument){

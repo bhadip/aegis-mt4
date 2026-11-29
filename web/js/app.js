@@ -16,8 +16,9 @@ let currentSymbol = localStorage.getItem('lastSymbol') || '', currentTF = localS
 let initialLoad = true, loadSeq = 0, serverOffset = 0;
 let srLines = [];
 let focusPosition = null;
-let activeNewsInst = '.ND-';
+let currentNewsInst = '.ND-';
 let sortState = { positions: {col: null, dir: 'asc'}, orders: {col: null, dir: 'asc'} };
+let detailsView = 'positions';
 
 const PATTERN_INFO = {
     'Doji':'Open and close nearly equal - market indecision.','Hammer':'Long lower wick, small body after a downtrend - bullish reversal.',
@@ -37,6 +38,7 @@ function setStatus(msg, isErr) { const s = document.getElementById('account-stat
 function setDrawStatus(msg) { document.getElementById('draw-status').textContent = 'Mode: ' + msg; }
 function formatTime(ts) { if (!ts) return '-'; const d = new Date(ts * 1000); return d.toLocaleString('en-US', { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }); }
 function getMarginLevelClass(ml) { if (ml > 2000) return 'margin-very-safe'; if (ml > 1000) return 'margin-safe'; if (ml > 500) return 'margin-warning'; if (ml > 300) return 'margin-danger'; return 'margin-critical'; }
+function getSymbolInstrument(sym) { if (sym === 'XAUUSD' || sym === 'XAUUSD-') return 'XAUUSD'; return '.ND-'; }
 
 function getPriorDayLevels(candles) {
     if (!candles || candles.length === 0) return null;
@@ -157,7 +159,7 @@ function initDrag() {
     el.addEventListener('pointerup', end, { capture: true }); el.addEventListener('pointercancel', end, { capture: true });
 }
 
-// 3-Frame Splitter
+// 3-Frame Splitter with stop logic
 function initSplitter() {
     const splitter = document.getElementById('splitter');
     const chartFrame = document.getElementById('chart-frame');
@@ -167,8 +169,11 @@ function initSplitter() {
     let dragging = false;
     const onMove = (clientY) => {
         const rect = main.getBoundingClientRect();
+        const detailsContent = detailsFrame.querySelector('.details-inner');
+        const detailsHeight = detailsContent ? detailsContent.scrollHeight : 0;
         let pct = ((clientY - rect.top) / rect.height) * 100;
-        pct = Math.max(30, Math.min(85, pct));
+        const minDetailsPct = (detailsHeight / rect.height) * 100;
+        pct = Math.max(30, Math.min(100 - minDetailsPct, pct));
         chartFrame.style.flex = `0 0 ${pct}%`;
         detailsFrame.style.flex = `0 0 ${100 - pct}%`;
         if (chart) chart.applyOptions({ height: chartFrame.clientHeight });
@@ -199,8 +204,26 @@ async function init() {
         legend.style.left = Math.min(param.point.x + 24, rect.width - 130) + 'px'; legend.style.top = Math.max(param.point.y - 36, 10) + 'px';
     });
     wireUI(); setupDrawing(); setupSidebar(); setupModeSwitch(); setupNews(); setupAccountConfig(); setupStrategy(); initTooltip(); initDrag(); initSplitter();
-    await loadAccounts(); await loadMode(); await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsDetail();
-    pollSuggestion(); setInterval(pollSuggestion, 5000); setInterval(loadCandles, 5000); setInterval(loadGates, 5000); setInterval(loadAccounts, 15000); setInterval(loadGridTable, 10000); setInterval(loadLR, 10000); setInterval(pollAlerts, 4000); setInterval(loadNewsDetail, 30000);
+    await loadAccounts();
+    await loadSymbols();
+    await loadMode();
+    await loadCandles();
+    await loadPositions();
+    await loadOrders();
+    await loadGates();
+    await loadGridTable();
+    await loadLR();
+    await loadNewsConfig();
+    await loadNewsDetail();
+    pollSuggestion();
+    setInterval(pollSuggestion, 5000);
+    setInterval(loadCandles, 5000);
+    setInterval(loadGates, 5000);
+    setInterval(loadAccounts, 15000);
+    setInterval(loadGridTable, 10000);
+    setInterval(loadLR, 10000);
+    setInterval(pollAlerts, 4000);
+    setInterval(loadNewsDetail, 30000);
     try { const ws = new WebSocket('ws://' + window.location.host); ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'STATE_UPDATE' && m.accountId === currentAccountId) setStatus('Account ' + m.data.accountId + ' | Equity $' + m.data.equity); }; ws.onclose = () => setStatus('WebSocket closed', true); } catch (e) { console.error('ws', e); }
 }
 
@@ -218,7 +241,7 @@ async function loadAccounts() {
         select.value = chosen; const acct = accounts.find(a => a.id === chosen);
         currentAccountTradeable = acct ? acct.tradeable !== false : true;
         syncRadio(); updateTradeableUI(); updateToggleButton();
-        if (chosen !== currentAccountId) { currentAccountId = chosen; await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); }
+        if (chosen !== currentAccountId) { currentAccountId = chosen; }
     } catch (e) { console.error(e); }
 }
 function syncRadio() {}
@@ -229,6 +252,8 @@ async function loadSymbols() {
         const prev = select.value || currentSymbol;
         select.innerHTML = (syms.length ? syms : ['.ND-']).map(s => `<option value="${s}" title="${s}">${formatSymbol(s)}</option>`).join('');
         currentSymbol = syms.includes(prev) ? prev : (syms[0] || '.ND-'); select.value = currentSymbol;
+        currentNewsInst = getSymbolInstrument(currentSymbol);
+        document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`;
     } catch (e) { console.error(e); }
 }
 
@@ -248,18 +273,26 @@ function setTradingMode(mode, persist = true) {
 }
 
 function setupNews() {
-    document.getElementById('news-enable').addEventListener('click', () => { document.getElementById('news-enable').classList.add('active'); document.getElementById('news-disable').classList.remove('active'); document.getElementById('news-detail-panel').style.display = 'block'; document.getElementById('positions-panel').style.display = 'none'; document.getElementById('orders-panel').style.display = 'none'; });
-    document.getElementById('news-disable').addEventListener('click', () => { document.getElementById('news-disable').classList.add('active'); document.getElementById('news-enable').classList.remove('active'); document.getElementById('news-detail-panel').style.display = 'none'; document.getElementById('positions-panel').style.display = 'block'; document.getElementById('orders-panel').style.display = 'block'; });
+    document.getElementById('news-enable').addEventListener('click', () => { document.getElementById('news-enable').classList.add('active'); document.getElementById('news-disable').classList.remove('active'); switchDetailsView('news'); });
+    document.getElementById('news-disable').addEventListener('click', () => { document.getElementById('news-disable').classList.add('active'); document.getElementById('news-enable').classList.remove('active'); switchDetailsView('positions'); });
     document.getElementById('news-save').addEventListener('click', saveNewsConfig);
     document.getElementById('news-scan-now').addEventListener('click', runNewsScan);
-    document.querySelectorAll('.news-tab').forEach(tab => tab.addEventListener('click', () => { document.querySelectorAll('.news-tab').forEach(t => t.classList.remove('active')); tab.classList.add('active'); activeNewsInst = tab.dataset.inst; loadNewsConfig(); }));
+    document.getElementById('toggle-positions').addEventListener('click', () => switchDetailsView('positions'));
+    document.getElementById('toggle-news').addEventListener('click', () => switchDetailsView('news'));
+}
+function switchDetailsView(view) {
+    detailsView = view;
+    document.getElementById('toggle-positions').classList.toggle('active', view === 'positions');
+    document.getElementById('toggle-news').classList.toggle('active', view === 'news');
+    document.getElementById('positions-view').style.display = view === 'positions' ? 'block' : 'none';
+    document.getElementById('news-view').style.display = view === 'news' ? 'block' : 'none';
 }
 async function loadNewsConfig() {
     try {
         const c = await (await fetch('/api/news/config')).json();
         document.getElementById('news-enable').classList.toggle('active', c.enabled); document.getElementById('news-disable').classList.toggle('active', !c.enabled);
         document.getElementById('news-tg').checked = !!c.telegramAlert;
-        const p = (c.presets && c.presets[activeNewsInst]) || {};
+        const p = (c.presets && c.presets[currentNewsInst]) || {};
         document.getElementById('news-busy').value = p.busyMin || 60;
         document.getElementById('news-quiet').value = p.quietMin || 120;
         document.getElementById('news-active-kw').value = (p.activeKeywords || []).join(', ');
@@ -276,7 +309,7 @@ async function saveNewsConfig() {
     const preset = { activeKeywords: activeKw, inactiveKeywords: inactiveKw, activeFeeds, busyMin: parseInt(document.getElementById('news-busy').value), quietMin: parseInt(document.getElementById('news-quiet').value) };
     if (customKw) preset.customKeywords = [customKw];
     if (customFeed) { try { new URL(customFeed); preset.customFeeds = [customFeed]; } catch { alert('Invalid RSS URL'); return; } }
-    const body = { enabled: document.getElementById('news-enable').classList.contains('active'), telegramAlert: document.getElementById('news-tg').checked, presets: { [activeNewsInst]: preset } };
+    const body = { enabled: document.getElementById('news-enable').classList.contains('active'), telegramAlert: document.getElementById('news-tg').checked, presets: { [currentNewsInst]: preset } };
     await fetch('/api/news/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     document.getElementById('news-custom-kw').value = ''; document.getElementById('news-custom-feed').value = '';
     runNewsScan();
@@ -299,12 +332,14 @@ async function loadNewsDetail() {
     try {
         const r = await (await fetch('/api/news/scan')).json();
         const rs = r.riskScores || {};
-        el.innerHTML = Object.entries(rs).map(([inst, d]) => {
-            const bias = d.score > 60 ? '🔴 Bearish' : d.score < 40 ? '🟢 Bullish' : '🟡 Neutral';
-            const stale = d.stale ? ' <span class="stale">STALE</span>' : '';
-            const heads = (d.headlines || []).map(h => `<div class="news-head"><a href="${h.link}" target="_blank">${h.title}</a><br><small>${h.pub}</small></div>`).join('');
-            return `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${formatSymbol(inst)}</span><span class="risk-badge">Risk ${d.score}/100 ${bias}</span></div><div class="data-item-details">${heads || 'no matched articles'}${stale}</div></div>`;
-        }).join('');
+        const inst = currentNewsInst;
+        const d = rs[inst];
+        if (!d) { el.innerHTML = '<p class="hint">No news data</p>'; return; }
+        const bias = d.score > 60 ? '🔴 Bearish' : d.score < 40 ? '🟢 Bullish' : '🟡 Neutral';
+        const stale = d.stale ? ' <span class="stale">STALE</span>' : '';
+        const lastScan = new Date(d.lastScan).toLocaleString();
+        const heads = (d.headlines || []).map(h => `<div class="news-head"><a href="${h.link}" target="_blank">${h.title}</a><br><small>${h.pub}</small></div>`).join('');
+        el.innerHTML = `<div class="data-item"><div class="data-item-header"><span class="data-item-symbol">${formatSymbol(inst)}</span><span class="risk-badge">Risk ${d.score}/100 ${bias}</span></div><div class="data-item-details"><small>Last scan: ${lastScan}${stale}</small>${heads || '<br>no matched articles'}</div></div>`;
     } catch (e) { console.error(e); }
 }
 
@@ -360,14 +395,15 @@ async function loadGates() {
         document.getElementById('detail-trades').textContent = r.openOrders || 0;
         document.getElementById('detail-risk').textContent = (r.riskScore || 50) + '/100';
         fetch('/api/ea-versions').then(r => r.json()).then(versions => { const ver = versions[currentAccountId] || 'unknown'; const e = document.getElementById('ea-version-display'); if(e) e.textContent = '[EA v' + ver + ']'; }).catch(() => {});
-        // Update news summary in header
         const rs = riskScores || {};
-        const inst = currentSymbol === 'XAUUSD' || currentSymbol === 'XAUUSD-' ? 'XAUUSD' : '.ND-';
+        const inst = getSymbolInstrument(currentSymbol);
         const newsSum = rs[inst];
         const newsEl = document.getElementById('news-summary');
         if (newsEl && newsSum) {
             const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
-            newsEl.textContent = `${bias} Risk ${newsSum.score}/100`;
+            const lastScan = new Date(newsSum.lastScan).toLocaleTimeString();
+            const staleText = newsSum.stale ? ` STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
+            newsEl.textContent = `${bias} Risk ${newsSum.score}/100 ${lastScan}${staleText}`;
         }
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
@@ -419,8 +455,8 @@ function wireUI() {
     document.getElementById('color-focus-tp').addEventListener('input', e => { colors.focusTp = e.target.value; if (focusTpSeries) focusTpSeries.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); });
-    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); initialLoad = true; loadCandles(); });
+    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
+    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; initialLoad = true; loadCandles(); loadNewsConfig(); loadNewsDetail(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; loadCandles(); });
     document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
     document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
@@ -449,7 +485,7 @@ async function loadCandles() {
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
         for (const line of srLines) { try { candleSeries.removePriceLine(line); } catch (e) {} } srLines = [];
         candleSeries.setData(candleData);
-        if (initialLoad && chartMode !== 'focus') { chart.timeScale().fitContent(); }
+        if (initialLoad || chartMode !== 'focus') { chart.timeScale().fitContent(); }
         initialLoad = false;
         blLine = candleSeries.createPriceLine({ price: suggestedBL || candleData[candleData.length-1].close, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: suggestedTP || candleData[candleData.length-1].close, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
@@ -465,7 +501,6 @@ function applyFocusLines() {
     clearFocusLines();
     if (!focusPosition || !candleData.length) return;
     const openT = focusPosition.openTime - serverOffset;
-    const lastT = candleData[candleData.length - 1].time;
     const entryData = [];
     const tpData = [];
     for (const c of candleData) {
@@ -478,13 +513,6 @@ function applyFocusLines() {
     focusTpSeries = chart.addLineSeries({ color: colors.focusTp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'TP', lastValueVisible: false });
     focusEntrySeries.setData(entryData);
     focusTpSeries.setData(tpData);
-    const idx = candleData.findIndex(c => c.time >= openT);
-    if (idx >= 0) {
-        const visibleRange = chart.timeScale().getVisibleLogicalRange();
-        if (!visibleRange) {
-            chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 20), to: Math.min(candleData.length, idx + 80) });
-        }
-    }
 }
 async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); renderPositionsTable(positions); window._positions = positions; } catch (e) { console.error(e); } }
 async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); renderOrdersTable(orders); window._orders = orders; } catch (e) { console.error(e); } }
@@ -502,13 +530,15 @@ function renderPositionsTable(positions) {
     const el = document.getElementById('positions-table'); if (!el) return;
     if (!positions.length) { el.innerHTML = '<p class="hint">No positions</p>'; return; }
     const sorted = sortData(positions, sortState.positions.col, sortState.positions.dir);
-    el.innerHTML = `<table class="pos-tbl"><thead><tr><th onclick="sortPositions('ticket')">#</th><th onclick="sortPositions('symbol')">Symbol</th><th onclick="sortPositions('openTime')">Open Time</th><th onclick="sortPositions('openPrice')">Entry</th><th onclick="sortPositions('tp')">TP</th><th onclick="sortPositions('sl')">SL</th><th onclick="sortPositions('current')">Current</th><th onclick="sortPositions('profit')">Floating $</th><th>Action</th></tr></thead><tbody>${sorted.map((p, i) => `<tr><td>${p.ticket}</td><td>${p.symbol}</td><td>${formatTime(p.openTime)}</td><td>${p.openPrice}</td><td>${p.tp}</td><td>${p.sl}</td><td>${p.current}</td><td class="${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</td><td><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></td></tr>`).join('')}</tbody></table>`;
+    const sortIndicator = (col) => sortState.positions.col === col ? (sortState.positions.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    el.innerHTML = `<table class="pos-tbl"><thead><tr><th>#</th><th onclick="sortPositions('ticket')">Ticket${sortIndicator('ticket')}</th><th onclick="sortPositions('symbol')">Symbol${sortIndicator('symbol')}</th><th onclick="sortPositions('openTime')">Open Time${sortIndicator('openTime')}</th><th onclick="sortPositions('openPrice')">Entry${sortIndicator('openPrice')}</th><th onclick="sortPositions('tp')">TP${sortIndicator('tp')}</th><th onclick="sortPositions('sl')">SL${sortIndicator('sl')}</th><th onclick="sortPositions('current')">Current${sortIndicator('current')}</th><th onclick="sortPositions('profit')">Floating $${sortIndicator('profit')}</th><th>Action</th></tr></thead><tbody>${sorted.map((p, i) => `<tr><td>${i+1}</td><td>${p.ticket}</td><td>${p.symbol}</td><td>${formatTime(p.openTime)}</td><td>${p.openPrice}</td><td>${p.tp}</td><td>${p.sl}</td><td>${p.current}</td><td class="${p.profit >= 0 ? 'positive' : 'negative'}">${p.profit >= 0 ? '+' : ''}${p.profit.toFixed(2)}</td><td><button class="btn-focus" onclick="focusTrade(${p.ticket})">Focus</button></td></tr>`).join('')}</tbody></table>`;
 }
 function renderOrdersTable(orders) {
     const el = document.getElementById('orders-table'); if (!el) return;
     if (!orders.length) { el.innerHTML = '<p class="hint">No pending orders</p>'; return; }
     const sorted = sortData(orders, sortState.orders.col, sortState.orders.dir);
-    el.innerHTML = `<table class="pos-tbl"><thead><tr><th onclick="sortOrders('ticket')">#</th><th onclick="sortOrders('symbol')">Symbol</th><th onclick="sortOrders('type')">Type</th><th onclick="sortOrders('openTime')">Open Time</th><th onclick="sortOrders('price')">Price</th><th onclick="sortOrders('tp')">TP</th><th onclick="sortOrders('sl')">SL</th><th>Action</th></tr></thead><tbody>${sorted.map((o, i) => `<tr><td>${o.ticket}</td><td>${o.symbol}</td><td>${o.type}</td><td>${formatTime(o.openTime)}</td><td>${o.price}</td><td>${o.tp}</td><td>${o.sl}</td><td><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></td></tr>`).join('')}</tbody></table>`;
+    const sortIndicator = (col) => sortState.orders.col === col ? (sortState.orders.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    el.innerHTML = `<table class="pos-tbl"><thead><tr><th>#</th><th onclick="sortOrders('ticket')">Ticket${sortIndicator('ticket')}</th><th onclick="sortOrders('symbol')">Symbol${sortIndicator('symbol')}</th><th onclick="sortOrders('type')">Type${sortIndicator('type')}</th><th onclick="sortOrders('openTime')">Open Time${sortIndicator('openTime')}</th><th onclick="sortOrders('price')">Price${sortIndicator('price')}</th><th onclick="sortOrders('tp')">TP${sortIndicator('tp')}</th><th onclick="sortOrders('sl')">SL${sortIndicator('sl')}</th><th>Action</th></tr></thead><tbody>${sorted.map((o, i) => `<tr><td>${i+1}</td><td>${o.ticket}</td><td>${o.symbol}</td><td>${o.type}</td><td>${formatTime(o.openTime)}</td><td>${o.price}</td><td>${o.tp}</td><td>${o.sl}</td><td><button class="btn-focus" onclick="focusTrade(${o.ticket})">Focus</button></td></tr>`).join('')}</tbody></table>`;
 }
 window.sortPositions = function(col) { sortState.positions.dir = sortState.positions.col === col && sortState.positions.dir === 'asc' ? 'desc' : 'asc'; sortState.positions.col = col; renderPositionsTable(window._positions || []); };
 window.sortOrders = function(col) { sortState.orders.dir = sortState.orders.col === col && sortState.orders.dir === 'asc' ? 'desc' : 'asc'; sortState.orders.col = col; renderOrdersTable(window._orders || []); };
@@ -523,6 +553,7 @@ window.focusTrade = function(ticket) {
             currentSymbol = p.symbol;
             document.getElementById('symbol-select').value = p.symbol;
             localStorage.setItem('lastSymbol', p.symbol);
+            currentNewsInst = getSymbolInstrument(p.symbol);
         }
         loadCandles().then(() => { if (chartMode === 'focus') applyFocusLines(); });
         setStatus('Focus Mode: Trade #' + ticket, false);

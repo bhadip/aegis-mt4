@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.17.3] - 2026-11-28
+### Fixed
+- Bumped EA version to 0.17.2 (was still 0.17.1).
+- Fixed initial load: now always calls loadSymbols() to populate dropdown.
+- Fixed Focus mode: Entry/TP lines now use LineSeries with data starting from openTime.
+- Added sort indicators (▲/▼) to table column headers.
+- Kept sequence column (#) in tables for position/order count.
+- Fixed Grid Distance Table: generates config on-demand when endpoint is called.
+- Simplified news summary in header: shows Risk Score, bias emoji, last scan time, STALE duration.
+- Added toggle buttons (Positions/Orders vs News Detail) in bottom-right frame.
+- News scan settings now follow chart symbol (removed ND100/XAUUSD buttons).
+- News detail panel shows chart symbol's news on top.
+- Splitter now stops when bottom frame shows all content.
+- Cache-busted to v0.17.3.
+
+# Changelog
+
 ## [0.17.2] - 2026-11-28
 ### Fixed
 - Fixed instance mapping: now reads from actual folder structure, not hardcoded.
