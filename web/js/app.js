@@ -406,13 +406,25 @@ async function loadNewsDetail() {
 
 function setupStrategy() {
     const saveStrategy = async () => {
-        const strat = { baseLot: parseFloat(document.getElementById('strat-base-lot').value), equityMultiplier: parseFloat(document.getElementById('strat-equity-mult').value), h1RSIFilter: document.getElementById('strat-h1rsi').checked, dynamicGrid: document.getElementById('strat-dynamic-grid').checked, gridMin: parseFloat(document.getElementById('strat-grid-min').value), gridMax: parseFloat(document.getElementById('strat-grid-max').value), lrWeeks: parseInt(document.getElementById('strat-lr-weeks').value), atrPct: parseFloat(document.getElementById('strat-atr-pct').value) };
+        const strat = { baseLot: parseFloat(document.getElementById('strat-base-lot').value), equityMultiplier: parseFloat(document.getElementById('strat-equity-mult').value), h1RSIFilter: document.getElementById('strat-h1rsi').checked, dynamicGrid: document.getElementById('strat-dynamic-grid').checked };
         await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: strat }) });
         alert('Strategy saved.');
+    };
+    const saveGridSettings = async () => {
+        const symbol = document.getElementById('symbol-select').value || '.ND-';
+        const settings = {
+            symbol,
+            gridMin: parseFloat(document.getElementById('strat-grid-min').value),
+            gridMax: parseFloat(document.getElementById('strat-grid-max').value),
+            lrWeeks: parseInt(document.getElementById('strat-lr-weeks').value),
+            atrPct: parseFloat(document.getElementById('strat-atr-pct').value)
+        };
+        await fetch('/api/grid-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
+        alert('Grid settings saved for ' + symbol);
         loadGridTable();
     };
     document.getElementById('strat-save').addEventListener('click', saveStrategy);
-    document.getElementById('strat-save-grid').addEventListener('click', saveStrategy);
+    document.getElementById('strat-save-grid').addEventListener('click', saveGridSettings);
     // Live update grid table when settings change
     ['strat-grid-min', 'strat-grid-max', 'strat-lr-weeks', 'strat-atr-pct'].forEach(id => {
         document.getElementById(id).addEventListener('input', () => {
@@ -424,6 +436,7 @@ function setupStrategy() {
 function loadStrategyFields(s) {
     if (!s) return;
     document.getElementById('strat-base-lot').value = s.baseLot || 0.01;
+        document.getElementById('strat-base-lot-grid').value = s.baseLot || 0.01;
     document.getElementById('strat-equity-mult').value = s.equityMultiplier || 2500;
     document.getElementById('strat-h1rsi').checked = s.h1RSIFilter !== false;
     document.getElementById('strat-dynamic-grid').checked = s.dynamicGrid !== false;
@@ -445,6 +458,11 @@ async function loadGridTable() {
     try {
         const symbol = document.getElementById('symbol-select').value || '.ND-';
         const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId + '&symbol=' + symbol + '&t=' + Date.now())).json();
+        // Update grid settings inputs with per-symbol values
+        if (d.gridMin !== undefined) document.getElementById('strat-grid-min').value = d.gridMin;
+        if (d.gridMax !== undefined) document.getElementById('strat-grid-max').value = d.gridMax;
+        if (d.lrWeeks !== undefined) document.getElementById('strat-lr-weeks').value = d.lrWeeks;
+        if (d.atrPct !== undefined) document.getElementById('strat-atr-pct').value = d.atrPct;
         const el = document.getElementById('grid-table'); if (!el) return;
         if (!d || !d.grids || d.grids.length === 0) { el.innerHTML = '<p class="hint">No grid config (EA not connected or no strategy saved)</p>'; return; }
         const symbolLabel = document.getElementById('grid-symbol-label');
@@ -472,7 +490,7 @@ async function loadGates() {
         const inst = getSymbolInstrument(currentSymbol);
         const newsSum = rs[inst];
         const newsEl = document.getElementById('news-summary');
-        if (newsEl) {
+        if (newsEl && !newsEl.closest('.alert-banner')) {
             if (newsSum) {
                 const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
                 const biasText = newsSum.score > 60 ? 'Bearish' : newsSum.score < 40 ? 'Bullish' : 'Neutral';
@@ -544,7 +562,16 @@ function wireUI() {
     const bl = document.getElementById('buy-limit'), tp = document.getElementById('take-profit');
     if (bl) bl.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { blPrice = v; if (blLine) blLine.applyOptions({ price: v }); } calculateTargetProfit(); });
     if (tp) tp.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { tpPrice = v; if (tpLine) tpLine.applyOptions({ price: v }); } calculateTargetProfit(); });
-    document.getElementById('reset-lines').addEventListener('click', () => { blPrice = suggestedBL; tpPrice = suggestedTP; if (blLine) blLine.applyOptions({ price: suggestedBL }); if (tpLine) tpLine.applyOptions({ price: suggestedTP }); document.getElementById('buy-limit').value = suggestedBL.toFixed(2); document.getElementById('take-profit').value = suggestedTP.toFixed(2); drawSupportResistance(); });
+    document.getElementById('reset-lines').addEventListener('click', () => {
+    // Recalculate S1/R1 from current chart
+    drawSupportResistance();
+    blPrice = suggestedBL; tpPrice = suggestedTP;
+    if (blLine) blLine.applyOptions({ price: suggestedBL });
+    if (tpLine) tpLine.applyOptions({ price: suggestedTP });
+    document.getElementById('buy-limit').value = suggestedBL.toFixed(2);
+    document.getElementById('take-profit').value = suggestedTP.toFixed(2);
+    calculateTargetProfit();
+});
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-support').addEventListener('input', e => { colors.support = e.target.value; for(const l of srLines) { try{ if(l._options && l._options.title && l._options.title.startsWith('S')) l.applyOptions({color:e.target.value}); }catch(e){} } });

@@ -20,7 +20,8 @@ app.use((err, req, res, next) => {
 const commandQueues = new Map();
 const suggestions = [];
 const alerts = [];
-let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, gridStepPct: 25, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
+let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
+let gridSettings = {};  // Per-symbol grid settings: {symbol: {gridMin, gridMax, lrWeeks, atrPct}}
 let newsConfig = { enabled: true, telegramAlert: true, presets: {
   '.ND-': { activeKeywords: ['Tech','AI','Earnings','FOMC','Powell','Semiconductor'], inactiveKeywords: ['Apple','Cloud','Microsoft','Nvidia','Software'], activeFeeds: ['https://www.cnbc.com/id/100003114/device/rss/rss.html','https://www.investing.com/rss/news.rss'], inactiveFeeds: ['https://feeds.a.dj.com/rss/RSSMarketsMain.xml'], busyMin: 120, quietMin: 240, customKeywords: [], customFeeds: [] },
   'XAUUSD': { activeKeywords: ['Inflation','Fed','Interest Rates','DXY','Treasury Yields','Safe Haven','CPI','NFP'], inactiveKeywords: ['BRICS','Central Bank','Dollar Index','Geopolitics','Gold ETF','Mining','Oil','Silver'], activeFeeds: ['https://www.forexlive.com/feed/','https://www.investing.com/rss/commodities.rss'], inactiveFeeds: [], busyMin: 60, quietMin: 120, customKeywords: [], customFeeds: [] }
@@ -218,19 +219,26 @@ function buildGridConfig(acct, symbol){
   const subdir = getInstanceForAccount(acct);
   const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
   
+  // Use per-symbol grid settings if available, otherwise use defaults
+  const symSettings = gridSettings[symbol] || {};
+  const gridMin = symSettings.gridMin !== undefined ? symSettings.gridMin : modeState.strategy.gridMin;
+  const gridMax = symSettings.gridMax !== undefined ? symSettings.gridMax : modeState.strategy.gridMax;
+  const lrWeeks = symSettings.lrWeeks !== undefined ? symSettings.lrWeeks : modeState.strategy.lrWeeks;
+  const atrPct = symSettings.atrPct !== undefined ? symSettings.atrPct : modeState.strategy.atrPct;
+  
   // Calculate number of grids from equity and multiplier
   const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
   const equity = st ? st.equity : 3000;
   const multiplier = modeState.strategy.equityMultiplier || 2500;
   const cappedLot = Math.floor(equity / multiplier) * 0.01;
   const lotPerTrade = modeState.strategy.baseLot || 0.01;
-  const maxPositions = Math.floor(cappedLot / lotPerTrade);
+  const maxPositions = Math.max(1, Math.floor(cappedLot / lotPerTrade));
   const numGrids = Math.max(1, maxPositions - 1);
   
-  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, numGrids, symbol, equity, multiplier);
-  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2) };
+  const grids = calculateGrids(gridMin, gridMax, numGrids, symbol, equity, multiplier);
+  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct };
   gridConfigs[acct+'_'+symbol] = result;
-  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions });
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions, gridMin, gridMax, lrWeeks, atrPct });
   return result;
 }
 function updateGridConfigs(){
@@ -299,6 +307,23 @@ app.get('/api/grid-config', (req, res) => {
   const sym = symbol || (symbolsFor(accountId)[0]) || '.ND-';
   const key = accountId+'_'+sym;
   res.json(gridConfigs[key] || buildGridConfig(accountId, sym)); 
+});
+app.post('/api/grid-settings', (req, res) => {
+  const {symbol, gridMin, gridMax, lrWeeks, atrPct} = req.body;
+  if(!symbol) return res.status(400).json({error: 'symbol required'});
+  gridSettings[symbol] = { gridMin, gridMax, lrWeeks, atrPct };
+  saveJson('grid-settings.json', gridSettings);
+  // Rebuild grid configs for all accounts with this symbol
+  const accounts = discoverAccounts();
+  for(const [acct, info] of accounts){
+    if(info.connected){
+      const syms = symbolsFor(acct);
+      if(syms.includes(symbol)){
+        buildGridConfig(acct, symbol);
+      }
+    }
+  }
+  res.json({success: true, gridSettings});
 });
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 

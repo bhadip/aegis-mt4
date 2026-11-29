@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.17.12] - 2026-11-29
+### Fixed
+- **Header news summary**: Fixed layout - now properly positioned on right side with border separator.
+- **Per-symbol grid settings**: Grid Min/Max/LR now stored per symbol. Changing symbol loads that symbol's settings.
+- **Grid settings persistence**: Save button now saves to /api/grid-settings endpoint with symbol key.
+- **BL/TP persistence**: BL/TP no longer reset on every poll. Only reset when 'Reset to Suggested' clicked.
+- **Chart flicker**: Fixed - now uses candleSeries.update() for live data instead of setData().
+- **Equity Multiplier**: Moved to Grid Settings panel (always visible).
+- **Grid numbers clarification**: All grid distances are in price points (not pips). Grid 300 = 300 price units.
+- EA version bumped to 0.17.12 (version string only).
+- Cache-busted to v0.17.12.
+
+# Changelog
+
 ## [0.17.11] - 2026-11-29
 ### Fixed
 - **Header layout**: News summary now on right side using 2-column table (60%/40% split).
