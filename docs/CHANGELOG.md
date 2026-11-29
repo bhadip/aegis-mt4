@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.4] - 2026-11-29
+### Fixed
+- Fixed instance mapping: now only uses state_<acct>.json for mapping, not other file types.
+- Fixed news summary: now follows chart symbol and updates when symbol changes.
+- Fixed splitter: uses fixed 25% minimum instead of dynamic scrollHeight calculation.
+- Fixed chart zoom: now stays at user zoom level, only fits content on initial load or reset button.
+- Added Reset Zoom button (🔍) in top-right of chart.
+- Fixed Focus mode: Entry/TP lines now scroll to show entry point.
+- Fixed table headers: now sticky (don't scroll with content).
+- Fixed Grid Distance Table: generates config even when no symbols are fresh.
+- Standardized all toggle buttons to single-button style with emoji changes.
+- Cache-busted to v0.17.4.
+
+# Changelog
+
 ## [0.17.3] - 2026-11-28
 ### Fixed
 - Bumped EA version to 0.17.2 (was still 0.17.1).

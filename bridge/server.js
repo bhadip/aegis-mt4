@@ -57,8 +57,11 @@ cleanupLegacy();
 
 const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
 function getInstanceForAccount(acct){
-  if(accountConfig.accounts[acct] && accountConfig.accounts[acct].instance) return accountConfig.accounts[acct].instance;
-  for(const subdir of getSubdirs()){ for(const f of listFilesIn(subdir)){ if(f === 'state_'+acct+'.json' || f.startsWith('candles_'+acct+'_')) return subdir; } }
+  // Only map based on state file, not other file types
+  for(const subdir of getSubdirs()){
+    const f = 'state_'+acct+'.json';
+    if(fs.existsSync(path.join(EA_DIR,subdir,f))) return subdir;
+  }
   return null;
 }
 function discoverAccounts(){
@@ -69,7 +72,7 @@ function discoverAccounts(){
       if(m && fileAgeIn(subdir, f) < STALE_MS){
         const acct = m[1]; const friendly = FRIENDLY_NAMES[subdir] || (subdir.charAt(0).toUpperCase() + subdir.slice(1));
         if(!accountConfig.accounts[acct]){ accountConfig.accounts[acct] = { name: friendly, tradeable: true, instance: subdir, engineRunning: false }; configChanged = true; }
-        else { if(!accountConfig.accounts[acct].name || accountConfig.accounts[acct].name === acct){ accountConfig.accounts[acct].name = friendly; configChanged = true; } accountConfig.accounts[acct].instance = subdir; }
+        else { accountConfig.accounts[acct].instance = subdir; }
         out.set(acct, { connected: true, instance: subdir });
       }
     }
@@ -79,8 +82,8 @@ function discoverAccounts(){
   return out;
 }
 function symbolsFor(acct){
-  const syms = new Set(); const STALE_MS = 60 * 1000; const subdir = getInstanceForAccount(acct); if(!subdir) return [];
-  for(const f of listFilesIn(subdir)){ if(fileAgeIn(subdir, f) > STALE_MS) continue;
+  const syms = new Set(); const STALE_MS = 5 * 60 * 1000; const subdir = getInstanceForAccount(acct); if(!subdir) return [];
+  for(const f of listFilesIn(subdir)){
     const m = f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$')); if(m) syms.add(m[1]);
     const p = f.match(new RegExp('^positions_'+acct+'_(.+)\\.json$')); if(p) syms.add(p[1]);
   } return Array.from(syms);
@@ -184,14 +187,13 @@ function updateGridConfigs(){
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
     const subdir = getInstanceForAccount(acct); if(!subdir) continue;
-    let symbol = null; for(const f of listFilesIn(subdir)){ const m=f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$')); if(m){ symbol=m[1]; break; } }
-    if(!symbol) continue;
+    const syms = symbolsFor(acct);
+    if(!syms.length) continue;
+    const symbol = syms[0];
     const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
     const grids = calculateGrids(strat.gridMin, strat.gridMax, maxLevels, rs);
     gridConfigs[acct] = { symbol, riskScore:rs, grids };
     atomicWriteIn(subdir, 'grid_config_'+acct+'.json', { accountId:acct, symbol, riskScore:rs, grids });
-    atomicWriteIn(subdir, 'risk_score_'+acct+'.json', { accountId:acct, symbol, riskScore:rs });
-    atomicWriteIn(subdir, 'strategy_'+acct+'.json', { accountId:acct, ...strat });
   }
 }
 setInterval(updateGridConfigs, 10000);
@@ -266,7 +268,15 @@ app.get('/api/grid-config', (req, res) => {
   const subdir=getInstanceForAccount(accountId);
   if(!subdir) return res.json(null);
   const syms=symbolsFor(accountId);
-  if(!syms.length) return res.json(null);
+  if(!syms.length){
+    // Generate default grid config even without symbols
+    const rs=50;
+    const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
+    const result = {symbol:'.ND-', riskScore:rs, grids};
+    atomicWriteIn(subdir, 'grid_config_'+accountId+'.json', { accountId, symbol:'.ND-', riskScore:rs, grids });
+    gridConfigs[accountId] = result;
+    return res.json(result);
+  }
   const symbol=syms[0];
   const rs=riskScores[symbol]?riskScores[symbol].score:50;
   const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);

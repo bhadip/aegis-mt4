@@ -19,6 +19,7 @@ let focusPosition = null;
 let currentNewsInst = '.ND-';
 let sortState = { positions: {col: null, dir: 'asc'}, orders: {col: null, dir: 'asc'} };
 let detailsView = 'positions';
+let userZoomed = false;
 
 const PATTERN_INFO = {
     'Doji':'Open and close nearly equal - market indecision.','Hammer':'Long lower wick, small body after a downtrend - bullish reversal.',
@@ -159,7 +160,7 @@ function initDrag() {
     el.addEventListener('pointerup', end, { capture: true }); el.addEventListener('pointercancel', end, { capture: true });
 }
 
-// 3-Frame Splitter with stop logic
+// 3-Frame Splitter with fixed minimum
 function initSplitter() {
     const splitter = document.getElementById('splitter');
     const chartFrame = document.getElementById('chart-frame');
@@ -167,13 +168,11 @@ function initSplitter() {
     const main = document.querySelector('.main-area');
     if (!splitter || !chartFrame || !detailsFrame) return;
     let dragging = false;
+    const MIN_DETAILS_PCT = 25; // Fixed minimum 25% for details
     const onMove = (clientY) => {
         const rect = main.getBoundingClientRect();
-        const detailsContent = detailsFrame.querySelector('.details-inner');
-        const detailsHeight = detailsContent ? detailsContent.scrollHeight : 0;
         let pct = ((clientY - rect.top) / rect.height) * 100;
-        const minDetailsPct = (detailsHeight / rect.height) * 100;
-        pct = Math.max(30, Math.min(100 - minDetailsPct, pct));
+        pct = Math.max(30, Math.min(100 - MIN_DETAILS_PCT, pct));
         chartFrame.style.flex = `0 0 ${pct}%`;
         detailsFrame.style.flex = `0 0 ${100 - pct}%`;
         if (chart) chart.applyOptions({ height: chartFrame.clientHeight });
@@ -193,6 +192,8 @@ async function init() {
         candleSeries = chart.addCandlestickSeries({ upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444' });
         highTrendSeries = chart.addLineSeries({ color: colors.highTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'High Trend' });
         lowTrendSeries = chart.addLineSeries({ color: colors.lowTrend, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'Low Trend' });
+        // Track user zoom
+        chart.timeScale().subscribeVisibleLogicalRangeChange(() => { userZoomed = true; });
     } catch (e) { setStatus('Chart init failed: ' + e.message, true); console.error(e); }
     chart.subscribeCrosshairMove(param => {
         const legend = document.getElementById('crosshair-legend'); if (!legend) return;
@@ -229,13 +230,13 @@ async function init() {
 
 async function saveAccountTradeable(tradeable) { const payload = { accounts: {} }; payload.accounts[currentAccountId] = { tradeable }; try { await fetch('/api/account-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); currentAccountTradeable = tradeable; updateTradeableUI(); updateToggleButton(); } catch (e) { console.error(e); } }
 function setupAccountConfig() { const toggle = document.getElementById('account-mode-toggle'); if (toggle) toggle.addEventListener('click', async () => { await saveAccountTradeable(!currentAccountTradeable); }); }
-function updateToggleButton() { const toggle = document.getElementById('account-mode-toggle'); if (!toggle) return; if (currentAccountTradeable) { toggle.textContent = '\u2705 Allow Trading'; toggle.style.background = '#10b981'; toggle.style.color = '#fff'; } else { toggle.textContent = '\ud83d\udd12 Monitoring-only'; toggle.style.background = '#ef4444'; toggle.style.color = '#fff'; } }
+function updateToggleButton() { const toggle = document.getElementById('account-mode-toggle'); if (!toggle) return; if (currentAccountTradeable) { toggle.textContent = '✅ Allow Trading'; toggle.style.background = '#10b981'; toggle.style.color = '#fff'; } else { toggle.textContent = '🔒 Monitoring-only'; toggle.style.background = '#ef4444'; toggle.style.color = '#fff'; } }
 
 async function loadAccounts() {
     try {
         const accounts = await (await fetch('/api/accounts')).json(); const select = document.getElementById('account-id-select'); if (!select || !accounts.length) return;
         const prev = select.value || currentAccountId;
-        select.innerHTML = accounts.map(a => { const label = (a.name && a.name !== a.id) ? `${a.name} (${a.id})` : a.id; return `<option value="${a.id}">${label}${a.tradeable ? '' : ' \ud83d\udd12'}${a.connected ? '' : ' (offline)'}</option>`; }).join('');
+        select.innerHTML = accounts.map(a => { const label = (a.name && a.name !== a.id) ? `${a.name} (${a.id})` : a.id; return `<option value="${a.id}">${label}${a.tradeable ? '' : ' 🔒'}${a.connected ? '' : ' (offline)'}</option>`; }).join('');
         const last = localStorage.getItem('lastAccountId');
         const chosen = accounts.find(a => a.id === prev) ? prev : (accounts.find(a => a.id === last) ? last : (accounts.find(a => a.connected) || accounts[0]).id);
         select.value = chosen; const acct = accounts.find(a => a.id === chosen);
@@ -245,7 +246,7 @@ async function loadAccounts() {
     } catch (e) { console.error(e); }
 }
 function syncRadio() {}
-function updateTradeableUI() { const orderBtn = document.getElementById('place-order'); if (orderBtn) { orderBtn.disabled = !currentAccountTradeable; orderBtn.textContent = currentAccountTradeable ? 'Place Order & Monitor' : '\ud83d\udd12 Monitoring Only'; orderBtn.style.opacity = currentAccountTradeable ? '1' : '0.5'; } }
+function updateTradeableUI() { const orderBtn = document.getElementById('place-order'); if (orderBtn) { orderBtn.disabled = !currentAccountTradeable; orderBtn.textContent = currentAccountTradeable ? 'Place Order & Monitor' : '🔒 Monitoring Only'; orderBtn.style.opacity = currentAccountTradeable ? '1' : '0.5'; } }
 async function loadSymbols() {
     try {
         const syms = await (await fetch('/api/symbols?accountId=' + currentAccountId)).json(); const select = document.getElementById('symbol-select'); if (!select) return;
@@ -254,16 +255,26 @@ async function loadSymbols() {
         currentSymbol = syms.includes(prev) ? prev : (syms[0] || '.ND-'); select.value = currentSymbol;
         currentNewsInst = getSymbolInstrument(currentSymbol);
         document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`;
+        updateNewsDetailTitle();
     } catch (e) { console.error(e); }
 }
 
 function setupSidebar() { const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop'); const open = () => { sb.classList.add('open'); bd.classList.add('active'); }; const close = () => { sb.classList.remove('open'); bd.classList.remove('active'); }; document.getElementById('sidebar-toggle').addEventListener('click', () => sb.classList.contains('open') ? close() : open()); document.getElementById('sidebar-close').addEventListener('click', close); bd.addEventListener('click', close); }
-function setupModeSwitch() { document.getElementById('mode-ai').addEventListener('click', () => setTradingMode('ai_assist')); document.getElementById('mode-auto').addEventListener('click', () => setTradingMode('auto')); }
+function setupModeSwitch() {
+    const modeToggle = document.getElementById('mode-toggle');
+    const chartModeToggle = document.getElementById('chart-mode-toggle');
+    if (modeToggle) modeToggle.addEventListener('click', () => setTradingMode(tradingMode === 'ai_assist' ? 'auto' : 'ai_assist'));
+    if (chartModeToggle) chartModeToggle.addEventListener('click', () => setMode(chartMode === 'overview' ? 'focus' : 'overview'));
+}
 async function loadMode() { try { const m = await (await fetch('/api/mode')).json(); setTradingMode(m.mode || 'ai_assist', false); if (m.strategy) loadStrategyFields(m.strategy); } catch (e) { console.error(e); } }
 function setTradingMode(mode, persist = true) {
     tradingMode = mode;
-    document.getElementById('mode-ai').classList.toggle('active', mode === 'ai_assist');
-    document.getElementById('mode-auto').classList.toggle('active', mode === 'auto');
+    const modeToggle = document.getElementById('mode-toggle');
+    if (modeToggle) {
+        if (mode === 'ai_assist') { modeToggle.textContent = '🤖 AI Assist'; modeToggle.style.background = '#3b82f6'; }
+        else { modeToggle.textContent = '⚡ Autonomous'; modeToggle.style.background = '#8b5cf6'; }
+        modeToggle.style.color = '#fff';
+    }
     const ai = mode === 'ai_assist';
     document.getElementById('semi-panels').hidden = !ai;
     document.getElementById('auto-panels').hidden = ai;
@@ -271,26 +282,70 @@ function setTradingMode(mode, persist = true) {
     document.getElementById('semi-patterns').hidden = !ai;
     if (persist) fetch('/api/mode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: mode === 'auto' ? 'auto' : 'ai_assist' }) });
 }
+function setMode(mode) {
+    chartMode = mode;
+    const chartModeToggle = document.getElementById('chart-mode-toggle');
+    if (chartModeToggle) {
+        if (mode === 'overview') { chartModeToggle.textContent = '👁️ Overview (All)'; chartModeToggle.style.background = '#3b82f6'; }
+        else { chartModeToggle.textContent = '🎯 Focus (Single)'; chartModeToggle.style.background = '#8b5cf6'; }
+        chartModeToggle.style.color = '#fff';
+    }
+    if (mode === 'overview') { clearFocusLines(); focusPosition = null; if (!userZoomed) chart.timeScale().fitContent(); }
+}
 
 function setupNews() {
-    document.getElementById('news-enable').addEventListener('click', () => { document.getElementById('news-enable').classList.add('active'); document.getElementById('news-disable').classList.remove('active'); switchDetailsView('news'); });
-    document.getElementById('news-disable').addEventListener('click', () => { document.getElementById('news-disable').classList.add('active'); document.getElementById('news-enable').classList.remove('active'); switchDetailsView('positions'); });
+    const newsToggle = document.getElementById('news-toggle');
+    if (newsToggle) newsToggle.addEventListener('click', () => {
+        const enabled = document.getElementById('news-enable').classList.contains('active');
+        if (enabled) {
+            document.getElementById('news-enable').classList.remove('active');
+            document.getElementById('news-disable').classList.add('active');
+            newsToggle.textContent = '❌ News Disabled';
+            newsToggle.style.background = '#ef4444';
+            switchDetailsView('positions');
+        } else {
+            document.getElementById('news-disable').classList.remove('active');
+            document.getElementById('news-enable').classList.add('active');
+            newsToggle.textContent = '✅ News Enabled';
+            newsToggle.style.background = '#10b981';
+            switchDetailsView('news');
+        }
+    });
     document.getElementById('news-save').addEventListener('click', saveNewsConfig);
     document.getElementById('news-scan-now').addEventListener('click', runNewsScan);
-    document.getElementById('toggle-positions').addEventListener('click', () => switchDetailsView('positions'));
-    document.getElementById('toggle-news').addEventListener('click', () => switchDetailsView('news'));
+    document.getElementById('details-toggle').addEventListener('click', () => switchDetailsView(detailsView === 'positions' ? 'news' : 'positions'));
+    document.getElementById('reset-zoom').addEventListener('click', () => { userZoomed = false; chart.timeScale().fitContent(); });
 }
 function switchDetailsView(view) {
     detailsView = view;
-    document.getElementById('toggle-positions').classList.toggle('active', view === 'positions');
-    document.getElementById('toggle-news').classList.toggle('active', view === 'news');
-    document.getElementById('positions-view').style.display = view === 'positions' ? 'block' : 'none';
-    document.getElementById('news-view').style.display = view === 'news' ? 'block' : 'none';
+    const toggle = document.getElementById('details-toggle');
+    if (view === 'positions') {
+        toggle.textContent = '📊 Open Positions';
+        toggle.style.background = '#3b82f6';
+        document.getElementById('positions-view').style.display = 'block';
+        document.getElementById('news-view').style.display = 'none';
+    } else {
+        toggle.textContent = '📰 ' + formatSymbol(currentSymbol) + ' News';
+        toggle.style.background = '#f59e0b';
+        document.getElementById('positions-view').style.display = 'none';
+        document.getElementById('news-view').style.display = 'block';
+    }
+    toggle.style.color = '#fff';
+}
+function updateNewsDetailTitle() {
+    const title = document.getElementById('news-detail-title');
+    if (title) title.textContent = formatSymbol(currentSymbol) + ' News Detail';
 }
 async function loadNewsConfig() {
     try {
         const c = await (await fetch('/api/news/config')).json();
-        document.getElementById('news-enable').classList.toggle('active', c.enabled); document.getElementById('news-disable').classList.toggle('active', !c.enabled);
+        const enabled = c.enabled;
+        const newsToggle = document.getElementById('news-toggle');
+        if (newsToggle) {
+            if (enabled) { newsToggle.textContent = '✅ News Enabled'; newsToggle.style.background = '#10b981'; }
+            else { newsToggle.textContent = '❌ News Disabled'; newsToggle.style.background = '#ef4444'; }
+            newsToggle.style.color = '#fff';
+        }
         document.getElementById('news-tg').checked = !!c.telegramAlert;
         const p = (c.presets && c.presets[currentNewsInst]) || {};
         document.getElementById('news-busy').value = p.busyMin || 60;
@@ -455,11 +510,9 @@ function wireUI() {
     document.getElementById('color-focus-tp').addEventListener('input', e => { colors.focusTp = e.target.value; if (focusTpSeries) focusTpSeries.applyOptions({ color: e.target.value }); });
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
-    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('\ud83d\udd12'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
-    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; initialLoad = true; loadCandles(); loadNewsConfig(); loadNewsDetail(); });
-    document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; loadCandles(); });
-    document.getElementById('mode-overview').addEventListener('click', () => setMode('overview'));
-    document.getElementById('mode-focus').addEventListener('click', () => setMode('focus'));
+    document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('🔒'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; userZoomed = false; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
+    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad = true; userZoomed = false; loadCandles(); loadNewsConfig(); loadNewsDetail(); });
+    document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; userZoomed = false; loadCandles(); });
     document.getElementById('place-order').addEventListener('click', placeOrder);
 }
 
@@ -485,14 +538,15 @@ async function loadCandles() {
         if (tpLine) { candleSeries.removePriceLine(tpLine); tpLine = null; }
         for (const line of srLines) { try { candleSeries.removePriceLine(line); } catch (e) {} } srLines = [];
         candleSeries.setData(candleData);
-        if (initialLoad || chartMode !== 'focus') { chart.timeScale().fitContent(); }
+        // Only fit content on initial load or when user hasn't zoomed
+        if (initialLoad || !userZoomed) { chart.timeScale().fitContent(); }
         initialLoad = false;
         blLine = candleSeries.createPriceLine({ price: suggestedBL || candleData[candleData.length-1].close, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: suggestedTP || candleData[candleData.length-1].close, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         drawSupportResistance();
         renderPatterns(detectPatterns(candleData));
         if (focusPosition && chartMode === 'focus') applyFocusLines();
-        setStatus('\u2705 Live MT4 candles [' + tf + ']');
+        setStatus('✅ Live MT4 candles [' + tf + ']');
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }
@@ -513,6 +567,11 @@ function applyFocusLines() {
     focusTpSeries = chart.addLineSeries({ color: colors.focusTp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, crosshairMarkerVisible: false, title: 'TP', lastValueVisible: false });
     focusEntrySeries.setData(entryData);
     focusTpSeries.setData(tpData);
+    // Scroll to show the entry point
+    const idx = candleData.findIndex(c => c.time >= openT);
+    if (idx >= 0) {
+        chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 20), to: Math.min(candleData.length, idx + 80) });
+    }
 }
 async function loadPositions() { try { const positions = await (await fetch('/api/positions?accountId=' + currentAccountId)).json(); renderPositionsTable(positions); window._positions = positions; } catch (e) { console.error(e); } }
 async function loadOrders() { try { const orders = await (await fetch('/api/orders?accountId=' + currentAccountId)).json(); renderOrdersTable(orders); window._orders = orders; } catch (e) { console.error(e); } }
@@ -554,12 +613,12 @@ window.focusTrade = function(ticket) {
             document.getElementById('symbol-select').value = p.symbol;
             localStorage.setItem('lastSymbol', p.symbol);
             currentNewsInst = getSymbolInstrument(p.symbol);
+            updateNewsDetailTitle();
         }
         loadCandles().then(() => { if (chartMode === 'focus') applyFocusLines(); });
         setStatus('Focus Mode: Trade #' + ticket, false);
     }
 };
-function setMode(mode) { chartMode = mode; document.getElementById('mode-overview').classList.toggle('active', mode === 'overview'); document.getElementById('mode-focus').classList.toggle('active', mode === 'focus'); if (mode === 'overview') { clearFocusLines(); focusPosition = null; chart.timeScale().fitContent(); } }
 async function placeOrder() {
     if (!currentAccountTradeable) { alert('Account is monitoring-only.'); return; }
     const symbol = document.getElementById('symbol-select').value; const bl = parseFloat(document.getElementById('buy-limit').value); const tp = parseFloat(document.getElementById('take-profit').value); let lots = parseFloat(document.getElementById('lot-size').value);

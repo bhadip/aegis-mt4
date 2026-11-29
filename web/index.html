@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.3">
+    <link rel="stylesheet" href="css/style.css?v=0.17.4">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -41,21 +41,15 @@
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
             <div class="panel">
                 <h3 title="Engine toggle is per-account">Trading Mode</h3>
-                <div class="toggle-group">
-                    <button id="mode-ai" class="active">🤖 AI Assist</button>
-                    <button id="mode-auto">⚡ Autonomous</button>
-                </div>
+                <button id="mode-toggle" class="btn-toggle-single" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">🤖 AI Assist</button>
             </div>
             <div class="panel">
                 <h3>Chart Mode</h3>
-                <div class="toggle-group">
-                    <button id="mode-overview" class="active">Overview (All)</button>
-                    <button id="mode-focus">Focus (Single)</button>
-                </div>
+                <button id="chart-mode-toggle" class="btn-toggle-single" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">👁️ Overview (All)</button>
             </div>
             <div class="panel" id="account-config-panel">
                 <h3>Account Settings</h3>
-                <button id="account-mode-toggle" class="btn-toggle" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ Allow Trading</button>
+                <button id="account-mode-toggle" class="btn-toggle-single" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ Allow Trading</button>
                 <p class="hint">Auto-saves. Click button to toggle.</p>
             </div>
             <div class="panel" id="account-detail-panel">
@@ -110,10 +104,7 @@
             </div>
             <div class="panel" id="news-panel">
                 <h3>News Scan <span id="news-current-symbol" style="font-size:0.85rem; color:var(--accent);"></span></h3>
-                <div class="toggle-group">
-                    <button id="news-enable" class="active">Enabled</button>
-                    <button id="news-disable">Disabled</button>
-                </div>
+                <button id="news-toggle" class="btn-toggle-single" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ News Enabled</button>
                 <label class="check"><input type="checkbox" id="news-tg"> Telegram Alerts</label>
                 <div id="news-config-body">
                     <label>Busy Schedule (min)</label><input type="number" id="news-busy" min="15" max="720" value="120">
@@ -161,12 +152,12 @@
             <div class="chart-frame" id="chart-frame">
                 <div id="chart"></div>
                 <div id="crosshair-legend" class="crosshair-legend"></div>
+                <button id="reset-zoom" class="reset-zoom-btn" title="Reset chart zoom">🔍 Reset Zoom</button>
             </div>
             <div class="splitter" id="splitter"></div>
             <div class="details-frame" id="details-frame">
                 <div class="details-header">
-                    <button id="toggle-positions" class="toggle-btn active">Positions/Orders</button>
-                    <button id="toggle-news" class="toggle-btn">News Detail</button>
+                    <button id="details-toggle" class="btn-toggle-single" style="flex:1; padding:0.5rem; font-size:0.9rem; font-weight:600; border:none; border-radius:6px; cursor:pointer;">📊 Open Positions</button>
                 </div>
                 <div class="details-inner">
                     <div id="positions-view">
@@ -174,12 +165,12 @@
                         <div class="panel"><h3>Pending Orders</h3><div id="orders-table" class="sortable-table"></div></div>
                     </div>
                     <div id="news-view" style="display:none;">
-                        <div class="panel"><h3>News Detail</h3><div id="news-detail-content" class="data-list"></div></div>
+                        <div class="panel"><h3 id="news-detail-title">News Detail</h3><div id="news-detail-content" class="data-list"></div></div>
                     </div>
                 </div>
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.3"></script>
+    <script src="js/app.js?v=0.17.4"></script>
 </body>
 </html>

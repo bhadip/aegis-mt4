@@ -202,3 +202,34 @@ main { display: flex; height: calc(100vh - 70px); overflow: hidden; }
 .grid-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .grid-tbl th, .grid-tbl td { padding: 0.3rem; border-bottom: 1px solid #1f2a3a; text-align: left; }
 .grid-tbl th { color: var(--accent); }
+
+.btn-toggle-single { transition: all 0.2s; }
+.btn-toggle-single:hover { opacity: 0.9; }
+.reset-zoom-btn { position: absolute; top: 10px; right: 10px; background: rgba(30, 41, 59, 0.9); color: #e5e7eb; border: 1px solid #475569; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; z-index: 10; }
+.reset-zoom-btn:hover { background: #475569; }
+.pos-tbl thead { position: sticky; top: 0; background: #1e293b; z-index: 1; }
+.pos-tbl th { background: #1e293b; padding: 0.5rem; text-align: left; color: var(--accent); cursor: pointer; user-select: none; }
+.pos-tbl th:hover { background: #334155; }
+.pos-tbl td { padding: 0.4rem 0.5rem; border-bottom: 1px solid #1f2a3a; }
+.pos-tbl .positive { color: #10b981; font-weight: 600; }
+.pos-tbl .negative { color: #ef4444; font-weight: 600; }
+.btn-focus { background: #3b82f6; color: white; border: none; padding: 0.3rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+.btn-focus:hover { background: #2563eb; }
+.news-head { margin: 0.3rem 0; }
+.news-head a { color: #60a5fa; text-decoration: none; font-size: 0.9rem; }
+.news-head a:hover { text-decoration: underline; }
+.news-head small { color: #64748b; font-size: 0.75rem; }
+.grid-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.grid-tbl th, .grid-tbl td { padding: 0.3rem; border-bottom: 1px solid #1f2a3a; text-align: left; }
+.grid-tbl th { color: var(--accent); }
+.detail-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.detail-table td { padding: 0.3rem 0.5rem; border-bottom: 1px solid #1f2a3a; }
+.detail-table td:first-child { color: #94a3b8; }
+.detail-table td.num { text-align: right; font-family: monospace; font-weight: 600; }
+.margin-very-safe { color: #00ff00; font-weight: 700; }
+.margin-safe { color: #10b981; font-weight: 700; }
+.margin-warning { color: #f59e0b; font-weight: 700; }
+.margin-danger { color: #ef4444; font-weight: 700; }
+.margin-critical { color: #ef4444; font-weight: 700; animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+.details-header { display: flex; gap: 0.5rem; padding: 0.5rem; background: #1e293b; border-bottom: 1px solid #334155; }
