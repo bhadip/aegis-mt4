@@ -159,7 +159,7 @@ See [CHANGELOG.md](docs/CHANGELOG.md) for detailed release notes.
 - Telegram margin alerts: WARNING (<1000%) once, DANGER (<=500%) every 5 min
 - Account detail panel: Balance, Equity, Free Margin, Margin Level (%), Margin, Trade count
 
-### v0.17.6
+### v0.17.7
 - News scan overhaul: per-symbol keywords & RSS with defaults/unchecked/custom
 - 3-frame layout: left sidebar (persistent), top-right chart (expandable), bottom-right details (collapsible)
 - Mobile-responsive design

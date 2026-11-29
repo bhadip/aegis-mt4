@@ -31,7 +31,7 @@ let eaVersions = {};
 let riskScores = {};
 let gridConfigs = {};
 
-try { modeState = Object.assign(modeState, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8'))); } catch(_){}
+try { const loaded = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8')); modeState = Object.assign(modeState, loaded); if(loaded.strategy) modeState.strategy = Object.assign(modeState.strategy, loaded.strategy); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
 try { marginAlertState = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'margin_alerts.json'),'utf8')); } catch(_){}
@@ -278,7 +278,7 @@ app.get('/api/orders', (req,res)=>{ const {accountId='502563413'}=req.query; res
 app.get('/api/distances', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('distances_',accountId)); });
 
 app.get('/api/alerts', (req,res)=>{ res.json(alerts.filter(a=>a.status==='PENDING').slice(0,10)); });
-app.post('/api/alert/:id/execute', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='EXECUTED'; const acct=a.accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(subdir){ const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:a.instrument||'.ND-',type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:a.tp||0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); } res.json({status:'executed',alert:a}); });
+app.post('/api/alert/:id/execute', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='EXECUTED'; if(a.type !== 'news'){ const acct=a.accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(subdir){ const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:a.instrument||'.ND-',type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:a.tp||0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); } } res.json({status:'executed',alert:a}); });
 app.post('/api/alert/:id/dismiss', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='DISMISSED'; res.json({status:'dismissed',alert:a}); });
 
 app.get('/api/gates', (req,res)=>{

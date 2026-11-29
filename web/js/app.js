@@ -431,7 +431,7 @@ async function loadGridTable() {
         const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId)).json();
         const el = document.getElementById('grid-table'); if (!el) return;
         if (!d || !d.grids || d.grids.length === 0) { el.innerHTML = '<p class="hint">No grid config (EA not connected or no strategy saved)</p>'; return; }
-        el.innerHTML = `<div style="font-size:0.85rem;color:var(--accent);margin-bottom:0.5rem;">Risk Score: ${d.riskScore}/100</div><table class="grid-tbl"><tr><th>Grid</th><th>Min</th><th>Max</th><th>Current</th></tr>${d.grids.map(g => `<tr><td>${g.level}</td><td>${g.min}</td><td>${g.max}</td><td><strong>${g.final}</strong></td></tr>`).join('')}</table>`;
+        el.innerHTML = `<div style="font-size:0.85rem;color:var(--accent);margin-bottom:0.5rem;">Risk Score: ${d.riskScore||50}/100</div><table class="grid-tbl"><tr><th>Grid</th><th>Min</th><th>Max</th><th>Current</th></tr>${d.grids.map(g => `<tr><td>${g.level}</td><td>${g.min||0}</td><td>${g.max||0}</td><td><strong>${g.final||0}</strong></td></tr>`).join('')}</table>`;
     } catch (e) { console.error(e); }
 }
 
@@ -478,7 +478,15 @@ async function pollAlerts() {
             document.getElementById('alert-text').textContent = currentAlert.message || '';
             banner.hidden = false;
             const actions = document.getElementById('alert-actions');
-            if (actions) actions.style.display = currentAlert.stale ? 'none' : 'flex';
+            if (actions) {
+                const executeBtn = actions.querySelector('.btn-exec');
+                if (currentAlert.type === 'news' || currentAlert.stale) {
+                    actions.style.display = 'none';
+                } else {
+                    actions.style.display = 'flex';
+                    if (executeBtn) executeBtn.style.display = 'inline-block';
+                }
+            }
         } else { banner.hidden = true; currentAlert = null; }
     } catch (e) { console.error(e); }
 }
@@ -553,8 +561,9 @@ async function loadCandles() {
 function clearFocusLines() { if (focusEntrySeries) { try { chart.removeSeries(focusEntrySeries); } catch(e){} focusEntrySeries = null; } if (focusTpSeries) { try { chart.removeSeries(focusTpSeries); } catch(e){} focusTpSeries = null; } }
 function applyFocusLines() {
     clearFocusLines();
-    if (!focusPosition || !candleData.length) return;
+    if (!focusPosition || !candleData.length) { console.log('[FOCUS] No focusPosition or candleData empty'); return; }
     const openT = focusPosition.openTime - serverOffset;
+    console.log('[FOCUS] openT=', openT, 'firstCandle=', candleData[0].time, 'lastCandle=', candleData[candleData.length-1].time, 'serverOffset=', serverOffset);
     const entryData = [];
     const tpData = [];
     if (candleData.length && candleData[0].time > openT) {

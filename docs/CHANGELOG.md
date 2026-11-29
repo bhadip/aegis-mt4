@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.7] - 2026-11-29
+### Fixed
+- **SOP: Version consistency** - EA now uses 0.17.5 everywhere (version file, #property, OnInit log, version JSON). Never mix versions.
+- **News alert banner**: Execute button hidden for news alerts (informational only, not actionable). Only Dismiss shown.
+- **Grid table null values**: Fixed strategy defaults loading - now properly merges nested strategy object. Grid values show 0 instead of null if missing.
+- **Focus mode debug**: Added console logging for openTime vs candle range to diagnose ticket 45055407 issue.
+- **W1/MN single candle**: Confirmed EA-side issue - MT4 history only has 1 W1 bar. User must open W1 chart in MT4 to download full history.
+- Cache-busted to v0.17.7.
+
+# Changelog
+
 ## [0.17.6] - 2026-11-29
 ### Fixed
 - ROOT CAUSE of dropdown mislabel + grid-null: discoverAccounts now ALWAYS refreshes name+instance from the actual state_<acct>.json location (previously only set for new accounts, so stale names from old buggy runs persisted). accounts.json wiped to rebuild clean.
