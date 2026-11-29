@@ -221,7 +221,6 @@ function sendTelegram(text){ if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.
 // APIs
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/ea-versions', (req, res) => {
-  // Scan all subdirs for version files
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
       const m = f.match(/^version_(\d+)\.json$/);
@@ -246,7 +245,7 @@ app.post('/api/account-config', (req, res) => {
 app.get('/api/symbols', (req, res) => { const {accountId}=req.query; res.json(accountId?symbolsFor(accountId):[]); });
 app.get('/api/mode', (req, res) => res.json(modeState));
 app.post('/api/mode', (req, res) => { modeState.mode=(req.body.mode==='auto')?'auto':'ai_assist'; saveJson('mode.json', modeState); res.json(modeState); });
-app.post('/api/strategy', (req, res) => { modeState.strategy=Object.assign({},modeState.strategy,req.body.strategy||{}); saveJson('mode.json', modeState); res.json(modeState); });
+app.post('/api/strategy', (req, res) => { modeState.strategy=Object.assign({},modeState.strategy,req.body.strategy||{}); saveJson('mode.json', modeState); updateGridConfigs(); res.json(modeState); });
 
 app.get('/api/news/config', (req, res) => res.json(newsConfig));
 app.post('/api/news/config', (req, res) => {
@@ -259,7 +258,7 @@ app.post('/api/news/config', (req, res) => {
   res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
-app.get('/api/grid-config', (req, res) => { const {accountId}=req.query; res.json(accountId?gridConfigs[accountId]||null:Object.values(gridConfigs)); });
+app.get('/api/grid-config', (req, res) => { const {accountId}=req.query; if(!accountId) return res.json(Object.values(gridConfigs)); const gc = gridConfigs[accountId]; if(gc) return res.json(gc); const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); if(!syms.length) return res.json(null); const symbol=syms[0]; const rs=riskScores[symbol]?riskScores[symbol].score:50; const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs); return res.json({symbol, riskScore:rs, grids}); });
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
 async function scanInstrument(instrument){

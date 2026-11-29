@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.17.2] - 2026-11-28
+### Fixed
+- Fixed instance mapping: now reads from actual folder structure, not hardcoded.
+- Fixed Focus mode: Entry/TP lines now use LineSeries starting from openTime.
+- Fixed Focus mode: Chart no longer jumps back when manually scrolling.
+- Fixed W1 single candle: Now calls fitContent() on symbol/TF change.
+- Added sortable columns to Positions/Orders tables (click header to sort).
+- Fixed Grid Distance Table: now generates config on-demand when requested.
+- News Detail now replaces Positions/Orders in bottom-right when Enabled.
+- News tabs now highlight active instrument in blue.
+- Added Margin Level color coding: >2000% bright green, >1000% green, >500% amber, <=500% red, <=300% blinking red.
+- Added news summary to header showing risk score for current symbol's instrument.
+- Cache-busted to v0.17.2.
+
+# Changelog
+
 ## [0.17.1] - 2026-11-28
 ### Fixed
 - Fixed mode buttons: AI Assist now active by default on load.
