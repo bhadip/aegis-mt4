@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.10] - 2026-11-29
+### Fixed
+- **Focus mode flashing**: Fixed with ticket-based guard - applyFocusLines() now skips if same ticket. View only resets on initial load.
+- **News summary position**: Moved to header right side with proper flexbox layout. Shows emoji + symbol + risk + bias + scan time.
+- **Target Profit calculation**: Fixed contract sizes - ND100=$10/pt/lot, XAUUSD=$100/pt/lot. Now shows correct $ values.
+- **Grid Step % removed**: Now auto-calculated as (GridMax-GridMin)/4 levels. Removed from UI.
+- **BL/TP reset on symbol change**: When switching symbols, BL/TP reset to 0 and recalculate from new symbol's S1/R1.
+- **Grid Settings panel**: Always visible (not tied to Autonomous mode). Contains Grid Min/Max, LR Weeks, Max % of LR.
+- EA version bumped to 0.17.10 (version string only).
+- Cache-busted to v0.17.10.
+
+# Changelog
+
 ## [0.17.9] - 2026-11-29
 ### Fixed
 - **Focus mode flashing**: Fixed - chart no longer resets view every 5 seconds in focus mode. View only resets on initial load or when user clicks Reset Zoom.

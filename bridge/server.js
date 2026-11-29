@@ -176,6 +176,7 @@ function calculateGrids(gridMin, gridMax, maxLevels, symbol){
   const min = gridMin || 60;
   const max = gridMax || 170;
   const range = max - min;
+  // gridStepPct removed - auto-calculated as range/maxLevels
   
   // Get historical risk score range for this symbol (last 4 weeks)
   let riskMin = 35, riskMax = 70;  // Default range

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.9">
+    <link rel="stylesheet" href="css/style.css?v=0.17.10">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -17,7 +17,7 @@
             <p id="account-status">Connecting...</p>
         </div>
         <div class="header-right">
-            <div id="news-summary" style="font-family:monospace; font-size:0.8rem; text-align:right;"></div>
+            <div id="news-summary"></div>
         </div>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
@@ -99,7 +99,6 @@
                 <h3>Grid Settings</h3>
                 <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="60">
                 <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="170">
-                <label>Grid Step %</label><input type="number" id="strat-grid-step" step="1" value="25">
                 <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR)</h4>
                 <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
                 <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
@@ -179,6 +178,6 @@
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.9"></script>
+    <script src="js/app.js?v=0.17.10"></script>
 </body>
 </html>
