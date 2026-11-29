@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.16.1">
+    <link rel="stylesheet" href="css/style.css?v=0.17.0">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -26,14 +26,24 @@
             <button id="sugg-dismiss" class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button>
         </div>
     </div>
+    <div id="alert-banner" class="alert-banner" hidden>
+        <div class="alert-content">
+            <div class="alert-header"><span id="alert-type-badge" class="alert-badge">⚡ AI ASSIST</span><span id="alert-instrument"></span><span id="alert-risk"></span></div>
+            <div class="alert-text" id="alert-text"></div>
+            <div class="alert-actions" id="alert-actions">
+                <button class="btn-exec" onclick="executeAlert()">✅ Execute</button>
+                <button class="btn-leave" onclick="dismissAlert()">✋ Dismiss</button>
+            </div>
+        </div>
+    </div>
     <main>
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
             <div class="panel">
                 <h3>Trading Mode</h3>
                 <div class="toggle-group">
-                    <button id="mode-semi" class="active">Semi-Autonomous</button>
-                    <button id="mode-auto">Fully-Autonomous</button>
+                    <button id="mode-ai" class="active">🤖 AI Assist</button>
+                    <button id="mode-auto">⚡ Autonomous</button>
                 </div>
             </div>
             <div class="panel">
@@ -46,10 +56,8 @@
             <div class="panel" id="account-config-panel">
                 <h3>Account Settings</h3>
                 <button id="account-mode-toggle" class="btn-toggle" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ Allow Trading</button>
-                <div style="margin-top:0.5rem;">
-                    <label class="check"><input type="checkbox" id="account-engine"> Engine Running (Fully-Autonomous)</label>
-                </div>
-                <p class="hint">Auto-saves. Click button to toggle. Engine toggle is per-account.</p>
+                <div style="margin-top:0.5rem;"><label class="check"><input type="checkbox" id="account-engine"> Engine Running (Autonomous)</label></div>
+                <p class="hint">Auto-saves. Engine toggle is per-account.</p>
             </div>
             <div class="panel" id="account-detail-panel">
                 <h3>Account Detail <span id="ea-version-display" style="font-size:0.8rem; color:var(--accent); margin-left:0.5rem;"></span></h3>
@@ -60,20 +68,21 @@
                     <div class="detail-row"><span>Margin:</span><span id="detail-margin">-</span></div>
                     <div class="detail-row"><span>Margin Level:</span><span id="detail-margin-level">-</span></div>
                     <div class="detail-row"><span>Open Trades:</span><span id="detail-trades">-</span></div>
+                    <div class="detail-row"><span>Risk Score:</span><span id="detail-risk">-</span></div>
                 </div>
             </div>
             <div class="panel" id="semi-panels">
                 <h3>Trade Setup</h3>
-                <label title="MT4 instance / account. Account ID shown in header.">MT4 Instance</label>
+                <label>MT4 Instance</label>
                 <select id="account-id-select" style="margin-bottom:0.5rem;"></select>
                 <label>Symbol <span class="hint-inline">(from attached EAs)</span></label>
                 <select id="symbol-select"></select>
                 <label>Timeframe</label>
                 <select id="tf-select"><option value="M1">M1</option><option value="M5">M5</option><option value="M15">M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option><option value="D1">D1</option><option value="W1">W1</option><option value="MN1">MN</option></select>
                 <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label>
-                <input type="number" id="buy-limit" step="0.01" value="15280.00">
+                <input type="number" id="buy-limit" step="0.01" value="0.00">
                 <label>Take Profit <span class="hint-inline">(drag line)</span></label>
-                <input type="number" id="take-profit" step="0.01" value="15440.00">
+                <input type="number" id="take-profit" step="0.01" value="0.00">
                 <label>Lot Size <span class="badge">Default: 0.01</span></label>
                 <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
                 <p class="hint">Resets to 0.01 after order placement.</p>
@@ -81,25 +90,50 @@
                 <button id="place-order" class="btn-primary">Place Order &amp; Monitor</button>
             </div>
             <div class="panel" id="auto-panels" hidden>
-                <h3>Auto-Strategy (AEGIS v0.3.9)</h3>
+                <h3>AI Strategy</h3>
                 <label>Base Lot Size</label><input type="number" id="strat-base-lot" step="0.01" min="0.01" value="0.01">
                 <label>Equity Multiplier</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
-                <label>ATH Threshold %</label><input type="number" id="strat-ath-thr" step="0.01" min="0.01" max="1.00" value="0.15">
-                <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter</label>
-                <label>Min H1 RSI</label><input type="number" id="strat-min-h1rsi" step="1" min="0" max="100" value="30">
-                <label class="check"><input type="checkbox" id="strat-basket"> Basket Close</label>
+                <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter (50 EMA)</label>
                 <label class="check"><input type="checkbox" id="strat-dynamic-grid" checked> Dynamic Grid</label>
                 <h4 style="margin-top:1rem; color:var(--accent);">Grid Tuning</h4>
-                <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="50">
-                <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="300">
+                <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="60">
+                <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="170">
                 <label>Grid Step %</label><input type="number" id="strat-grid-step" step="1" value="25">
-                <h4 style="margin-top:1rem; color:var(--accent);">TP Tuning</h4>
-                <label>TP Min (pts)</label><input type="number" id="strat-tp-min" step="1" value="10">
-                <label>TP Max (pts)</label><input type="number" id="strat-tp-max" step="1" value="100">
-                <label>Tier 1 Mult</label><input type="number" id="strat-tier1-mult" step="0.01" value="0.60">
-                <label>TP Tier Step</label><input type="number" id="strat-tp-step" step="0.01" value="0.20">
-                <label>TP Max Mult</label><input type="number" id="strat-tp-max-mult" step="0.01" value="1.40">
+                <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR)</h4>
+                <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
+                <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
+                <div id="lr-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:var(--accent);"></div>
                 <button id="strat-save" class="btn-primary">Save Strategy</button>
+            </div>
+            <div class="panel">
+                <h3>Grid Distance Table</h3>
+                <div id="grid-table" class="data-list"></div>
+            </div>
+            <div class="panel" id="news-panel">
+                <h3>News Scan</h3>
+                <div class="toggle-group">
+                    <button id="news-enable" class="active">Enabled</button>
+                    <button id="news-disable">Disabled</button>
+                </div>
+                <label class="check"><input type="checkbox" id="news-tg"> Telegram Alerts</label>
+                <div class="news-tabs">
+                    <button class="news-tab active" data-inst=".ND-">ND100</button>
+                    <button class="news-tab" data-inst="XAUUSD">XAUUSD</button>
+                </div>
+                <div id="news-config-body">
+                    <label>Busy Schedule (min)</label><input type="number" id="news-busy" min="15" max="720" value="120">
+                    <label>Quiet Schedule (min)</label><input type="number" id="news-quiet" min="15" max="720" value="240">
+                    <label>Active Keywords (comma)</label><textarea id="news-active-kw" rows="2"></textarea>
+                    <label>Inactive Keywords (comma)</label><textarea id="news-inactive-kw" rows="2"></textarea>
+                    <label>Active RSS Feeds (one per line)</label><textarea id="news-active-feeds" rows="3"></textarea>
+                    <label>Custom Keyword</label><input type="text" id="news-custom-kw" placeholder="e.g. Tariff">
+                    <label>Custom RSS URL</label><input type="text" id="news-custom-feed" placeholder="https://...">
+                    <div class="drawing-buttons">
+                        <button id="news-save" class="btn-draw">Save Config</button>
+                        <button id="news-scan-now" class="btn-draw">Scan Now</button>
+                    </div>
+                </div>
+                <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
             </div>
             <div class="panel" id="semi-drawing">
                 <h3>Drawing Tools</h3>
@@ -118,50 +152,33 @@
                 <div id="patterns-list" class="data-list"></div>
             </div>
             <div class="panel">
-                <h3>News Scan</h3>
-                <div class="toggle-group">
-                    <button id="news-enable" class="active">Enabled</button>
-                    <button id="news-disable">Disabled</button>
-                </div>
-                <label>Schedule (min)</label><input type="number" id="news-schedule" min="1" max="1440" value="15">
-                <label>Keywords (comma)</label><input type="text" id="news-keywords" value="CPI,FOMC,NFP,rate,inflation">
-                <label>ND100 RSS</label><input type="text" id="news-rss-nd" value="https://www.investing.com/rss/news_285.rss">
-                <label>XAUUSD RSS</label><input type="text" id="news-rss-gold" value="https://www.investing.com/rss/news_301.rss">
-                <label class="check"><input type="checkbox" id="news-tg"> Alert via Telegram</label>
-                <div class="drawing-buttons">
-                    <button id="news-save" class="btn-draw">Save Config</button>
-                    <button id="news-scan-now" class="btn-draw">Run Scan Now</button>
-                </div>
-                <div id="news-results" class="data-list" style="margin-top:0.5rem;"></div>
-            </div>
-            <div class="panel">
                 <h3>Colors</h3>
                 <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
                 <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
                 <div class="color-row"><span>Support</span><input type="color" id="color-support" value="#8b5cf6"></div>
                 <div class="color-row"><span>Resistance</span><input type="color" id="color-resistance" value="#ec4899"></div>
+                <div class="color-row"><span>Focus Entry</span><input type="color" id="color-focus-entry" value="#22d3ee"></div>
+                <div class="color-row"><span>Focus TP</span><input type="color" id="color-focus-tp" value="#a3e635"></div>
                 <div class="color-row"><span>High Trend</span><input type="color" id="color-high-trend" value="#f97316"></div>
                 <div class="color-row"><span>Low Trend</span><input type="color" id="color-low-trend" value="#14b8a6"></div>
             </div>
-            <div class="panel">
-                <h3>Open Positions</h3>
-                <div id="positions-list" class="data-list"></div>
-            </div>
-            <div class="panel">
-                <h3>Pending Orders</h3>
-                <div id="orders-list" class="data-list"></div>
-            </div>
-            <div class="panel">
-                <h3>Position Distances</h3>
-                <div id="distances-list" class="data-list"></div>
-            </div>
         </aside>
-        <section class="chart-container">
-            <div id="chart"></div>
-            <div id="crosshair-legend" class="crosshair-legend"></div>
-            <div class="chart-legend" id="chart-legend"></div>
+        <section class="main-area">
+            <div class="chart-frame" id="chart-frame">
+                <div id="chart"></div>
+                <div id="crosshair-legend" class="crosshair-legend"></div>
+            </div>
+            <div class="splitter" id="splitter"></div>
+            <div class="details-frame" id="details-frame">
+                <div class="details-inner">
+                    <div class="panel"><h3>Open Positions</h3><div id="positions-list" class="data-list"></div></div>
+                    <div class="panel"><h3>Pending Orders</h3><div id="orders-list" class="data-list"></div></div>
+                    <div class="panel"><h3>Position Distances</h3><div id="distances-list" class="data-list"></div></div>
+                    <div class="panel"><h3>Transaction Logs</h3><div id="logs-list" class="data-list"></div></div>
+                </div>
+            </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.16.1"></script>
+    <script src="js/app.js?v=0.17.0"></script>
 </body>
 </html>

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.17.0] - 2026-11-28
+### Added
+- **AI Assist mode** (renamed from Semi-Autonomous): H1 50 EMA bias + M15 liquidity sweep detection + pattern dominance → Setup Ready / TP Adjustment / Buy-Limit Adjustment / Manual Close / Convert to Swing alerts with Execute/Dismiss buttons.
+- **News Sentiment Engine**: Per-instrument (ND100/XAUUSD) active/inactive keywords + RSS feeds, busy/quiet schedules, custom keyword/RSS with URL validation, stale detection (no spam).
+- **Risk Score**: 50 - (sentiment*10) clamped 0-100. Bearish news = high risk = wider grid.
+- **Lookback Range (LR)**: ATH-ATL over Y weeks (default 4). Displayed live in config. EA enforces price <= ATH - X% of LR.
+- **Grid Distance Table**: Linear interpolation Base_N = GridMin + (N-1)*(GridMax-GridMin)/MaxLevels, then Final_N = Base_N*(1+RiskScore/200). Displayed as Min/Max/Current table.
+- **LONG ONLY enforcement** in EA (rejects SELL with error 100).
+- **Exposure cap enforcement** in EA (rejects if lots > floor(equity/multiplier)*0.01, error 101).
+- **Grid distance enforcement** in EA (rejects if distance < grid rule, error 102).
+- **LR % enforcement** in EA (rejects if price too high vs LR, error 103).
+- **3-Frame Layout**: Left sidebar (collapsible), top-right chart (expandable), bottom-right details (draggable splitter on desktop 66/33 default, swipe-up drawer on mobile).
+- **Focus Mode**: Cyan entry + Lime TP lines starting at openTime, customizable colors.
+- **openTime** added to positions/orders JSON for Focus mode.
+- **Transaction Logs** panel (sortable table, v0.18.0 full).
+- **Telegram news format** optimized with Risk/Bias/Scored/Headlines + STALE message.
+### Notes
+- Autonomous mode (Section B) closes positive LONGs on H1+M15 bearish; full logging in v0.18.0.
+- KIV: previous 'Execution Engine' strategy saved for future review.
+
+# Changelog
+
 ## [0.16.5] - 2026-11-28
 ### Fixed
 - **Full app.js rewrite** to resolve syntax errors from partial replacements.

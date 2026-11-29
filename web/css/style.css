@@ -101,3 +101,31 @@ input, select { width: 100%; padding: 0.5rem; background: var(--bg); border: 1px
     display: none;
     font-family: monospace;
 }
+
+main { display: flex; height: calc(100vh - 70px); overflow: hidden; }
+.main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.chart-frame { flex: 0 0 66%; position: relative; overflow: hidden; min-height: 200px; }
+.splitter { flex: 0 0 8px; background: #1f2a3a; cursor: ns-resize; border-top: 1px solid #334155; border-bottom: 1px solid #334155; }
+.splitter:hover { background: #334155; }
+.details-frame { flex: 0 0 34%; overflow-y: auto; background: #0d1220; border-top: 1px solid #1f2a3a; }
+.details-inner { padding: 0.75rem; }
+.alert-banner { background: linear-gradient(90deg, #1e293b, #0f172a); border-left: 4px solid #f59e0b; padding: 0.75rem 1rem; display: flex; align-items: center; gap: 1rem; }
+.alert-banner[hidden] { display: none !important; }
+.alert-content { flex: 1; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.alert-badge { background: #f59e0b; color: #000; padding: 0.2rem 0.6rem; border-radius: 4px; font-weight: 700; font-size: 0.85rem; }
+.alert-text { flex: 1; min-width: 200px; color: #e5e7eb; }
+.alert-actions { display: flex; gap: 0.5rem; }
+.risk-badge { background: #334155; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem; }
+.stale { color: #94a3b8; font-size: 0.75rem; }
+.news-head a { color: #60a5fa; text-decoration: none; }
+.news-head a:hover { text-decoration: underline; }
+.grid-tbl { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.grid-tbl th, .grid-tbl td { padding: 0.3rem; border-bottom: 1px solid #1f2a3a; text-align: left; }
+.grid-tbl th { color: var(--accent); }
+@media (max-width: 768px) {
+    main { flex-direction: column; }
+    .chart-frame { flex: 1 1 auto; }
+    .splitter { display: none; }
+    .details-frame { position: fixed; bottom: 0; left: 0; right: 0; max-height: 60vh; transform: translateY(100%); transition: transform 0.3s; z-index: 50; box-shadow: 0 -4px 20px rgba(0,0,0,0.5); }
+    .details-frame.open { transform: translateY(0); }
+}
