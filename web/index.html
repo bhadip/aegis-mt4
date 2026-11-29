@@ -5,16 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.4">
+    <link rel="stylesheet" href="css/style.css?v=0.17.9">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
     <header>
         <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
         <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
-        <div>
-            <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span> <span id="news-summary" style="color:var(--accent); font-family:monospace; font-size:0.85rem; margin-left:1rem;"></span></h1>
+        <div class="header-left">
+            <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
             <p id="account-status">Connecting...</p>
+        </div>
+        <div class="header-right">
+            <div id="news-summary" style="font-family:monospace; font-size:0.8rem; text-align:right;"></div>
         </div>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
@@ -76,6 +79,8 @@
                 <input type="number" id="buy-limit" step="0.01" value="0.00">
                 <label>Take Profit <span class="hint-inline">(drag line)</span></label>
                 <input type="number" id="take-profit" step="0.01" value="0.00">
+                <label>Target Profit ($)</label>
+                <input type="text" id="target-profit" readonly value="0.00" style="background:#1e293b; color:#10b981; font-weight:600;">
                 <label>Lot Size <span class="badge">Default: 0.01</span></label>
                 <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
                 <p class="hint">Resets to 0.01 after order placement.</p>
@@ -88,7 +93,10 @@
                 <label>Equity Multiplier</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
                 <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter (50 EMA)</label>
                 <label class="check"><input type="checkbox" id="strat-dynamic-grid" checked> Dynamic Grid</label>
-                <h4 style="margin-top:1rem; color:var(--accent);">Grid Tuning</h4>
+                <button id="strat-save" class="btn-primary">Save Strategy</button>
+            </div>
+            <div class="panel" id="grid-settings-panel">
+                <h3>Grid Settings</h3>
                 <label>Grid Min (pts)</label><input type="number" id="strat-grid-min" step="1" value="60">
                 <label>Grid Max (pts)</label><input type="number" id="strat-grid-max" step="1" value="170">
                 <label>Grid Step %</label><input type="number" id="strat-grid-step" step="1" value="25">
@@ -96,7 +104,7 @@
                 <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
                 <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
                 <div id="lr-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:var(--accent);"></div>
-                <button id="strat-save" class="btn-primary">Save Strategy</button>
+                <button id="strat-save-grid" class="btn-primary">Save Grid Settings</button>
             </div>
             <div class="panel">
                 <h3>Grid Distance Table</h3>
@@ -171,6 +179,6 @@
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.4"></script>
+    <script src="js/app.js?v=0.17.9"></script>
 </body>
 </html>

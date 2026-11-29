@@ -405,12 +405,14 @@ async function loadNewsDetail() {
 }
 
 function setupStrategy() {
-    document.getElementById('strat-save').addEventListener('click', async () => {
+    const saveStrategy = async () => {
         const strat = { baseLot: parseFloat(document.getElementById('strat-base-lot').value), equityMultiplier: parseFloat(document.getElementById('strat-equity-mult').value), h1RSIFilter: document.getElementById('strat-h1rsi').checked, dynamicGrid: document.getElementById('strat-dynamic-grid').checked, gridMin: parseFloat(document.getElementById('strat-grid-min').value), gridMax: parseFloat(document.getElementById('strat-grid-max').value), gridStepPct: parseFloat(document.getElementById('strat-grid-step').value), lrWeeks: parseInt(document.getElementById('strat-lr-weeks').value), atrPct: parseFloat(document.getElementById('strat-atr-pct').value) };
         await fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: strat }) });
         alert('Strategy saved.');
         loadGridTable();
-    });
+    };
+    document.getElementById('strat-save').addEventListener('click', saveStrategy);
+    document.getElementById('strat-save-grid').addEventListener('click', saveStrategy);
 }
 function loadStrategyFields(s) {
     if (!s) return;
@@ -461,11 +463,16 @@ async function loadGates() {
         const inst = getSymbolInstrument(currentSymbol);
         const newsSum = rs[inst];
         const newsEl = document.getElementById('news-summary');
-        if (newsEl && newsSum) {
-            const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
-            const biasText = newsSum.score > 60 ? 'Bearish' : newsSum.score < 40 ? 'Bullish' : 'Neutral';
-            const staleText = newsSum.stale ? ` · STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
-            newsEl.textContent = `${bias} ${formatSymbol(currentSymbol)} Risk ${newsSum.score}/100 ${biasText}${staleText}`;
+        if (newsEl) {
+            if (newsSum) {
+                const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
+                const biasText = newsSum.score > 60 ? 'Bearish' : newsSum.score < 40 ? 'Bullish' : 'Neutral';
+                const staleText = newsSum.stale ? `<br>⏳ STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
+                const lastScan = new Date(newsSum.lastScan).toLocaleTimeString();
+                newsEl.innerHTML = `${bias} <strong>${formatSymbol(currentSymbol)}</strong> Risk ${newsSum.score}/100 ${biasText}<br><small>${lastScan}${staleText}</small>`;
+            } else {
+                newsEl.innerHTML = `<small>No news data for ${formatSymbol(currentSymbol)}</small>`;
+            }
         }
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
@@ -512,10 +519,20 @@ function setupDrawing() {
 }
 function updateTrendSeries(type) { const points = type === 'high' ? userHighPoints : userLowPoints; const series = type === 'high' ? highTrendSeries : lowTrendSeries; const color = type === 'high' ? colors.highTrend : colors.lowTrend; if (points.length === 0) { series.setData([]); return; } series.applyOptions({ color }); series.setData(getSplinePoints(points)); }
 
+function calculateTargetProfit() {
+    const bl = parseFloat(document.getElementById('buy-limit').value) || 0;
+    const tp = parseFloat(document.getElementById('take-profit').value) || 0;
+    const lots = parseFloat(document.getElementById('lot-size').value) || 0.01;
+    // Contract size: ND100=1, XAUUSD=100 (approximate)
+    const contractSize = currentSymbol.includes('XAU') ? 100 : 1;
+    const profit = (tp - bl) * lots * contractSize;
+    document.getElementById('target-profit').value = profit.toFixed(2);
+}
+
 function wireUI() {
     const bl = document.getElementById('buy-limit'), tp = document.getElementById('take-profit');
-    if (bl) bl.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { blPrice = v; if (blLine) blLine.applyOptions({ price: v }); } });
-    if (tp) tp.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { tpPrice = v; if (tpLine) tpLine.applyOptions({ price: v }); } });
+    if (bl) bl.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { blPrice = v; if (blLine) blLine.applyOptions({ price: v }); } calculateTargetProfit(); });
+    if (tp) tp.addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { tpPrice = v; if (tpLine) tpLine.applyOptions({ price: v }); } calculateTargetProfit(); });
     document.getElementById('reset-lines').addEventListener('click', () => { blPrice = suggestedBL; tpPrice = suggestedTP; if (blLine) blLine.applyOptions({ price: suggestedBL }); if (tpLine) tpLine.applyOptions({ price: suggestedTP }); document.getElementById('buy-limit').value = suggestedBL.toFixed(2); document.getElementById('take-profit').value = suggestedTP.toFixed(2); drawSupportResistance(); });
     document.getElementById('color-buy-limit').addEventListener('input', e => { colors.buyLimit = e.target.value; if (blLine) blLine.applyOptions({ color: e.target.value }); });
     document.getElementById('color-tp').addEventListener('input', e => { colors.tp = e.target.value; if (tpLine) tpLine.applyOptions({ color: e.target.value }); });
@@ -528,6 +545,7 @@ function wireUI() {
     document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('🔒'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; userZoomed = false; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
     document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad = true; userZoomed = false; loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; userZoomed = false; loadCandles(); });
+    document.getElementById('lot-size').addEventListener('input', calculateTargetProfit);
     document.getElementById('place-order').addEventListener('click', placeOrder);
 }
 
@@ -569,16 +587,15 @@ async function loadCandles() {
         renderPatterns(detectPatterns(candleData));
         if (focusPosition && chartMode === 'focus') {
     setTimeout(() => applyFocusLines(), 200);
-} else {
-    // Only reset view if not in focus mode and user hasn't zoomed
-    if (!userZoomed && initialLoad) {
-        const visibleBars = Math.min(100, candleData.length);
-        const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
-        const toIdx = candleData.length + 2;
-        chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
-    }
+} else if (!userZoomed) {
+    // Only reset view if user hasn't manually zoomed
+    const visibleBars = Math.min(100, candleData.length);
+    const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
+    const toIdx = candleData.length + 2;
+    chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
 }
         setStatus('✅ Live MT4 candles [' + tf + ']');
+        calculateTargetProfit();
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
 }

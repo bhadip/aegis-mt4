@@ -233,3 +233,8 @@ main { display: flex; height: calc(100vh - 70px); overflow: hidden; }
 .margin-critical { color: #ef4444; font-weight: 700; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: 0.3; } }
 .details-header { display: flex; gap: 0.5rem; padding: 0.5rem; background: #1e293b; border-bottom: 1px solid #334155; }
+
+header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; background: #0f172a; border-bottom: 1px solid #1e293b; }
+.header-left { flex: 1; }
+.header-right { flex: 0 0 auto; min-width: 200px; }
+#news-summary { line-height: 1.4; }

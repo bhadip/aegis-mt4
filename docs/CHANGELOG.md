@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.9] - 2026-11-29
+### Fixed
+- **Focus mode flashing**: Fixed - chart no longer resets view every 5 seconds in focus mode. View only resets on initial load or when user clicks Reset Zoom.
+- **Header layout**: News summary moved to right side of header, multi-line, right-justified. Shows emoji (🟢/🟡/🔴) for Bullish/Neutral/Bearish.
+- **Target Profit ($)**: Added to Trade Setup panel. Auto-calculates based on Entry, TP, Lot Size, and symbol contract size.
+- **Grid Settings**: Moved to always-visible panel (not hidden in Autonomous mode). Save button updates grid table immediately.
+- **News summary symbol**: Now updates when symbol changes.
+- **Zoom**: Last candle at 3rd position from right, 2 future candles visible.
+- EA version bumped to 0.17.9 (version string only).
+- Cache-busted to v0.17.9.
+
+# Changelog
+
 ## [0.17.8] - 2026-11-29
 ### Fixed
 - **Grid Distance Table per-symbol**: Now calculates grids per symbol using historical risk scores (last 4 weeks). Shows Min/Max/Current based on risk score range. Defaults to 35%-70% range if no history.
