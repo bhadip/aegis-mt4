@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.6] - 2026-11-29
+### Fixed
+- ROOT CAUSE of dropdown mislabel + grid-null: discoverAccounts now ALWAYS refreshes name+instance from the actual state_<acct>.json location (previously only set for new accounts, so stale names from old buggy runs persisted). accounts.json wiped to rebuild clean.
+- News bias bug: STALE branch hardcoded 'Bullish' for neutral scores; now uses biasFromScore (50/100 = Neutral).
+- News header summary now a single concise line: '🟡 Gold Risk 50/100 Neutral · STALE 0.0h'.
+- Grid Distance Table: buildGridConfig always returns computed grids (no null path); endpoint falls back to on-demand build.
+- Focus mode: if position openTime predates first candle, a synthetic start point is added so Entry/TP lines render (fixes ticket 45055407 on D1).
+- Open Trades now single line '7+1' (positions+pending).
+- Added [CANDLES] server log (count+age) to diagnose W1/MN single-candle.
+- Bumped EA version to 0.17.3; cache-busted to 0.17.6.
+
+# Changelog
+
 ## [0.17.5] - 2026-11-29
 ### Fixed
 - Bumped EA version to 0.17.3 (was still 0.17.2).

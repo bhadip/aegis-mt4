@@ -57,11 +57,7 @@ cleanupLegacy();
 
 const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
 function getInstanceForAccount(acct){
-  // Only map based on state file
-  for(const subdir of getSubdirs()){
-    const f = 'state_'+acct+'.json';
-    if(fs.existsSync(path.join(EA_DIR,subdir,f))) return subdir;
-  }
+  for(const subdir of getSubdirs()){ if(fs.existsSync(path.join(EA_DIR,subdir,'state_'+acct+'.json'))) return subdir; }
   return null;
 }
 function discoverAccounts(){
@@ -71,8 +67,10 @@ function discoverAccounts(){
       const m = f.match(/^state_(\d+)\.json$/);
       if(m && fileAgeIn(subdir, f) < STALE_MS){
         const acct = m[1]; const friendly = FRIENDLY_NAMES[subdir] || (subdir.charAt(0).toUpperCase() + subdir.slice(1));
-        if(!accountConfig.accounts[acct]){ accountConfig.accounts[acct] = { name: friendly, tradeable: true, instance: subdir, engineRunning: false }; configChanged = true; }
-        else { accountConfig.accounts[acct].instance = subdir; }
+        if(!accountConfig.accounts[acct]){ accountConfig.accounts[acct] = { tradeable: true, engineRunning: false }; configChanged = true; }
+        // ALWAYS refresh name + instance from actual state-file location (fixes stale-name bug)
+        if(accountConfig.accounts[acct].name !== friendly){ accountConfig.accounts[acct].name = friendly; configChanged = true; }
+        if(accountConfig.accounts[acct].instance !== subdir){ accountConfig.accounts[acct].instance = subdir; configChanged = true; }
         out.set(acct, { connected: true, instance: subdir });
       }
     }
@@ -82,10 +80,9 @@ function discoverAccounts(){
   return out;
 }
 function symbolsFor(acct){
-  const syms = new Set(); const STALE_MS = 5 * 60 * 1000; const subdir = getInstanceForAccount(acct); if(!subdir) return [];
+  const syms = new Set(); const subdir = getInstanceForAccount(acct); if(!subdir) return [];
   for(const f of listFilesIn(subdir)){
     const m = f.match(new RegExp('^candles_'+acct+'_(.+)_[A-Z0-9]+\\.json$')); if(m) syms.add(m[1]);
-    const p = f.match(new RegExp('^positions_'+acct+'_(.+)\\.json$')); if(p) syms.add(p[1]);
   } return Array.from(syms);
 }
 function serverOffset(acct){ const subdir = getInstanceForAccount(acct); if(!subdir) return 0; const st = readJsonIn(subdir, 'state_'+acct+'.json'); return (st && typeof st.serverOffset==='number') ? st.serverOffset : 0; }
@@ -102,7 +99,6 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
-// News Sentiment Engine
 const BULLISH_WORDS = ['beat','higher','growth','surge','rally','record','bullish','up','gain','soar','rise','positive','strong'];
 const BEARISH_WORDS = ['miss','lower','fall','drop','bearish','down','loss','plunge','slump','jitters','weak','negative','cut'];
 function scoreHeadline(title, activeKw){
@@ -139,6 +135,7 @@ async function scanNews(instrument){
   riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: Date.now(), stale };
   return riskScores[instrument];
 }
+function biasFromScore(s){ return s > 60 ? 'Bearish' : s < 40 ? 'Bullish' : 'Neutral'; }
 function isBusy(){ const h = new Date().getUTCHours(); return h >= 13 && h <= 21; }
 function getSchedule(instrument){ const cfg = newsConfig.presets[instrument] || {}; return isBusy() ? (cfg.busyMin||60) : (cfg.quietMin||120); }
 async function runNewsScanLoop(){
@@ -146,14 +143,14 @@ async function runNewsScanLoop(){
   for(const inst of ['.ND-','XAUUSD']){
     const res = await scanNews(inst);
     if(res && !res.stale){
-      const bias = res.score > 60 ? 'Bearish' : res.score < 40 ? 'Bullish' : 'Neutral';
+      const bias = biasFromScore(res.score);
       const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias})\n📊 Scored: ${res.headlineCount} articles | Avg Sent: ${res.avgSent.toFixed(1)}\n\nHeadlines:\n` + res.headlines.map(h=>'• '+h.title).join('\n');
       pushAlert({ type:'news', instrument:inst, message:msg, riskScore:res.score, bias });
       if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
         fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
       }
     } else if(res && res.stale){
-      const bias = res.score > 60 ? 'Bearish' : res.score < 40 ? 'Bullish' : 'Bullish';
+      const bias = biasFromScore(res.score);  // FIXED: was hardcoded 'Bullish' for neutral
       const hrs = ((Date.now()-res.lastScan)/3600000).toFixed(1);
       const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias}) - STALE\n⏳ Unchanged for ${hrs}h (no new matching articles)`;
       pushAlert({ type:'news', instrument:inst, message:msg, riskScore:res.score, bias, stale:true });
@@ -169,7 +166,6 @@ function scheduleNews(instrument){
 setInterval(runNewsScanLoop, 5*60000);
 scheduleNews('.ND-'); scheduleNews('XAUUSD');
 
-// Grid Distance Calculation
 function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
   const range = gridMax - gridMin; const step = range / Math.max(1, maxLevels);
   const grids = [];
@@ -180,27 +176,25 @@ function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
   }
   return grids;
 }
+function buildGridConfig(acct){
+  const subdir = getInstanceForAccount(acct);
+  const syms = subdir ? symbolsFor(acct) : [];
+  const symbol = syms.length ? syms[0] : '.ND-';
+  const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
+  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
+  const result = { symbol, riskScore:rs, grids };
+  gridConfigs[acct] = result;
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'.json', { accountId:acct, symbol, riskScore:rs, grids });
+  return result;
+}
 function updateGridConfigs(){
   const accounts = discoverAccounts();
-  const strat = modeState.strategy;
-  const maxLevels = 4;
-  for(const [acct, info] of accounts){
-    if(!info.connected) continue;
-    const subdir = getInstanceForAccount(acct); if(!subdir) continue;
-    const syms = symbolsFor(acct);
-    const symbol = syms.length ? syms[0] : '.ND-';
-    const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
-    const grids = calculateGrids(strat.gridMin, strat.gridMax, maxLevels, rs);
-    gridConfigs[acct] = { symbol, riskScore:rs, grids };
-    atomicWriteIn(subdir, 'grid_config_'+acct+'.json', { accountId:acct, symbol, riskScore:rs, grids });
-  }
+  for(const [acct, info] of accounts){ if(info.connected) buildGridConfig(acct); }
 }
 setInterval(updateGridConfigs, 10000);
 
-// Alerts
 function pushAlert(a){ a.id = Date.now().toString()+Math.random().toString(36).slice(2,6); a.ts = Date.now(); a.status='PENDING'; alerts.unshift(a); if(alerts.length>50) alerts.pop(); saveJson('alerts.json', alerts.slice(0,50)); }
 
-// Margin Alerts
 function checkMarginAlerts(){
   if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
   const accounts = discoverAccounts();
@@ -219,18 +213,9 @@ function checkMarginAlerts(){
 setInterval(checkMarginAlerts, 60000);
 function sendTelegram(text){ if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text})}).catch(e=>console.error('TG',e.message)); }
 
-// APIs
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/ea-versions', (req, res) => {
-  for(const subdir of getSubdirs()){
-    for(const f of listFilesIn(subdir)){
-      const m = f.match(/^version_(\d+)\.json$/);
-      if(m){
-        const v = readJsonIn(subdir, f);
-        if(v && v.version) eaVersions[m[1]] = v.version;
-      }
-    }
-  }
+  for(const subdir of getSubdirs()){ for(const f of listFilesIn(subdir)){ const m = f.match(/^version_(\d+)\.json$/); if(m){ const v = readJsonIn(subdir, f); if(v && v.version) eaVersions[m[1]] = v.version; } } }
   res.json(eaVersions);
 });
 app.get('/api/accounts', (req, res) => {
@@ -254,27 +239,10 @@ app.post('/api/news/config', (req, res) => {
   if(inc.enabled !== undefined) newsConfig.enabled = inc.enabled;
   if(inc.telegramAlert !== undefined) newsConfig.telegramAlert = inc.telegramAlert;
   if(inc.presets){ for(const [inst, p] of Object.entries(inc.presets)){ newsConfig.presets[inst] = Object.assign({}, newsConfig.presets[inst]||{}, p); } }
-  saveJson('news.json', newsConfig);
-  scheduleNews('.ND-'); scheduleNews('XAUUSD');
-  res.json(newsConfig);
+  saveJson('news.json', newsConfig); scheduleNews('.ND-'); scheduleNews('XAUUSD'); res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
-app.get('/api/grid-config', (req, res) => {
-  const {accountId}=req.query;
-  if(!accountId) return res.json(Object.values(gridConfigs));
-  const gc = gridConfigs[accountId];
-  if(gc) return res.json(gc);
-  const subdir=getInstanceForAccount(accountId);
-  if(!subdir) return res.json(null);
-  const syms=symbolsFor(accountId);
-  const symbol = syms.length ? syms[0] : '.ND-';
-  const rs=riskScores[symbol]?riskScores[symbol].score:50;
-  const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
-  const result = {symbol, riskScore:rs, grids};
-  atomicWriteIn(subdir, 'grid_config_'+accountId+'.json', { accountId, symbol, riskScore:rs, grids });
-  gridConfigs[accountId] = result;
-  return res.json(result);
-});
+app.get('/api/grid-config', (req, res) => { const {accountId}=req.query; if(!accountId) return res.json(Object.values(gridConfigs)); res.json(gridConfigs[accountId] || buildGridConfig(accountId)); });
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
 async function scanInstrument(instrument){
@@ -298,8 +266,10 @@ app.get('/api/candles', (req,res)=>{
   if(!subdir) return res.json({symbol,tf,source:'none',serverOffset:0,candles:[]});
   const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json'; const data=readJsonIn(subdir, fname);
   let candles=null; if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
-  if(candles&&candles.length) return res.json({symbol,tf,source:fileAgeIn(subdir,fname)<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
-  if(!fs.existsSync(path.join(EA_DIR,subdir,'candlereq_'+accountId+'.json'))) atomicWriteIn(subdir,'candlereq_'+accountId+'.json',{symbol,tf,count:300,id:Date.now().toString()});
+  const age=fileAgeIn(subdir,fname);
+  console.log('[CANDLES]', accountId, symbol, tf, 'count='+(candles?candles.length:0), 'age='+age+'ms');
+  if(candles&&candles.length) return res.json({symbol,tf,source:age<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
+  if(!fs.existsSync(path.join(EA_DIR,subdir,'candlereq_'+accountId+'.json'))) atomicWriteIn(subdir,'candlereq_'+accountId+'.json',{symbol,tf,count:500,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',serverOffset:serverOffset(accountId),candles:[]});
 });
 function mergeFiles(prefix,acct){ const subdir=getInstanceForAccount(acct); if(!subdir) return []; let out=[]; for(const f of listFilesIn(subdir)){ if(!f.startsWith(prefix+acct+'_')) continue; const j=readJsonIn(subdir,f); if(Array.isArray(j)) out=out.concat(j); } return out; }
@@ -317,11 +287,8 @@ app.get('/api/gates', (req,res)=>{
   const eq=st.equity||0, ml=st.marginLevel||0, open=st.openOrders||0; const strat=modeState.strategy;
   const maxLots=Math.floor(eq/(strat.equityMultiplier||2500))*0.01;
   let ms='safe'; if(ml<500)ms='danger'; else if(ml<1000)ms='warning'; else if(ml>=2000)ms='very-safe';
-  const cfg=accountConfig.accounts[accountId]||{}; const rs=riskScores['.ND-']?riskScores['.ND-'].score:50;
-  // Count positions and orders separately
-  const positions = mergeFiles('positions_', accountId);
-  const orders = mergeFiles('orders_', accountId);
-  res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:rs,positionCount:positions.length,orderCount:orders.length,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
+  const cfg=accountConfig.accounts[accountId]||{}; const positions=mergeFiles('positions_',accountId); const orders=mergeFiles('orders_',accountId);
+  res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:(riskScores['.ND-']?riskScores['.ND-'].score:50),positionCount:positions.length,orderCount:orders.length,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
 app.post('/api/suggestion/demo', (req,res)=> res.json(makeSuggestion(req.body.text||'Demo suggestion', req.body.instrument||'.ND-')));

@@ -447,9 +447,7 @@ async function loadGates() {
         const mlEl = document.getElementById('detail-margin-level');
         mlEl.textContent = formatPercent(r.marginLevel);
         mlEl.className = 'num ' + getMarginLevelClass(r.marginLevel);
-        document.getElementById('detail-trades').textContent = r.openOrders || 0;
-        document.getElementById('detail-positions').textContent = r.positionCount || 0;
-        document.getElementById('detail-orders').textContent = r.orderCount || 0;
+        document.getElementById('detail-trades').textContent = (r.positionCount||0) + '+' + (r.orderCount||0);
         document.getElementById('detail-risk').textContent = (r.riskScore || 50) + '/100';
         fetch('/api/ea-versions').then(r => r.json()).then(versions => { const ver = versions[currentAccountId] || 'unknown'; const e = document.getElementById('ea-version-display'); if(e) e.textContent = '[EA v' + ver + ']'; }).catch(() => {});
         const rs = riskScores || {};
@@ -459,9 +457,8 @@ async function loadGates() {
         if (newsEl && newsSum) {
             const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
             const biasText = newsSum.score > 60 ? 'Bearish' : newsSum.score < 40 ? 'Bullish' : 'Neutral';
-            const lastScan = new Date(newsSum.lastScan).toLocaleTimeString();
-            const staleText = newsSum.stale ? ` STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
-            newsEl.textContent = `${bias} Risk ${newsSum.score}/100 ${biasText} ${lastScan}${staleText}`;
+            const staleText = newsSum.stale ? ` · STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
+            newsEl.textContent = `${bias} ${formatSymbol(currentSymbol)} Risk ${newsSum.score}/100 ${biasText}${staleText}`;
         }
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
@@ -560,6 +557,10 @@ function applyFocusLines() {
     const openT = focusPosition.openTime - serverOffset;
     const entryData = [];
     const tpData = [];
+    if (candleData.length && candleData[0].time > openT) {
+        entryData.push({ time: candleData[0].time, value: focusPosition.openPrice });
+        tpData.push({ time: candleData[0].time, value: focusPosition.tp });
+    }
     for (const c of candleData) {
         if (c.time >= openT) {
             entryData.push({ time: c.time, value: focusPosition.openPrice });
