@@ -5,20 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.12">
+    <link rel="stylesheet" href="css/style.css?v=0.17.13">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-    <header>
+    <header style="display:flex; align-items:center; gap:1rem; padding:0.5rem 1rem; background:#0f172a; border-bottom:1px solid #1e293b;">
         <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
         <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
-        <div class="header-left">
-            <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
-            <p id="account-status">Connecting...</p>
+        <div style="flex:1; min-width:300px;">
+            <h1 style="margin:0; font-size:1.5rem;">Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
+            <p id="account-status" style="margin:0.25rem 0 0 0; font-size:0.9rem;">Connecting...</p>
         </div>
-        <div class="header-right">
-            <div id="news-summary"></div>
-        </div>
+        <div id="news-summary" style="flex:0 0 auto; min-width:280px; text-align:right; border-left:1px solid #1e293b; padding-left:1rem; font-size:0.85rem; line-height:1.4;"></div>
     </header>
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
     <div id="tooltip" class="tooltip" hidden></div>
@@ -97,10 +95,10 @@
             <div class="panel" id="grid-settings-panel">
                 <h3>Grid Settings <span id="grid-symbol-label" style="font-size:0.85rem; color:var(--accent);"></span></h3>
                 <label>Base Lot Size</label><input type="number" id="strat-base-lot-grid" step="0.01" min="0.01" value="0.01">
-                <label>Equity Multiplier</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
-                <label>Grid Min (pts) - at 0% risk</label><input type="number" id="strat-grid-min" step="1" value="60">
-                <label>Grid Max (pts) - at 100% risk, last grid</label><input type="number" id="strat-grid-max" step="1" value="170">
-                <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR)</h4>
+                <label>Equity Multiplier (global)</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
+                <label>Grid Min (pts) - at 0% risk, per symbol</label><input type="number" id="strat-grid-min" step="1" value="60">
+                <label>Grid Max (pts) - at 100% risk, last grid, per symbol</label><input type="number" id="strat-grid-max" step="1" value="170">
+                <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR) - global</h4>
                 <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
                 <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
                 <div id="lr-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:var(--accent);"></div>
@@ -179,6 +177,6 @@
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.12"></script>
+    <script src="js/app.js?v=0.17.13"></script>
 </body>
 </html>

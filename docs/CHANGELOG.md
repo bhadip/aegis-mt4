@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.13] - 2026-11-29
+### Fixed
+- **Header news summary**: Fixed with inline flexbox styles - now properly on right side.
+- **LR Weeks/Max% reverting**: Removed live update listeners for global settings. Only Grid Min/Max update live.
+- **Equity Multiplier global**: Now saved as global strategy setting, not per-symbol.
+- **Chart zoom after redraw**: Uses fitContent() with delay to show all candles properly.
+- **Splitter adjustment**: Auto-adjusts when switching between Positions and News views.
+- **Per-symbol grid**: Only Grid Min/Max are per-symbol. LR Weeks, ATR%, Equity Multiplier are global.
+- EA version bumped to 0.17.13 (version string only).
+- Cache-busted to v0.17.13.
+
+# Changelog
+
 ## [0.17.12] - 2026-11-29
 ### Fixed
 - **Header news summary**: Fixed layout - now properly positioned on right side with border separator.

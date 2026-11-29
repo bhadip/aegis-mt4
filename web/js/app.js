@@ -316,10 +316,13 @@ function setupNews() {
     document.getElementById('details-toggle').addEventListener('click', () => switchDetailsView(detailsView === 'positions' ? 'news' : 'positions'));
     document.getElementById('reset-zoom').addEventListener('click', () => {
     userZoomed = false;
-    const visibleBars = Math.min(100, candleData.length);
-    const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
-    const toIdx = candleData.length + 2;
-    chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
+    chart.timeScale().fitContent();
+    setTimeout(() => {
+        const visibleBars = Math.min(100, candleData.length);
+        const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
+        const toIdx = candleData.length + 2;
+        chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
+    }, 50);
 });
 }
 function switchDetailsView(view) {
@@ -337,6 +340,20 @@ function switchDetailsView(view) {
         document.getElementById('news-view').style.display = 'block';
     }
     toggle.style.color = '#fff';
+    // Adjust splitter after view switch
+    setTimeout(() => {
+        const detailsFrame = document.getElementById('details-frame');
+        const detailsInner = detailsFrame.querySelector('.details-inner');
+        if (detailsInner) {
+            const contentHeight = detailsInner.scrollHeight;
+            const mainHeight = document.querySelector('.main-area').clientHeight;
+            const detailsPct = Math.min(50, Math.max(25, (contentHeight / mainHeight) * 100));
+            const chartPct = 100 - detailsPct;
+            document.getElementById('chart-frame').style.flex = `0 0 ${chartPct}%`;
+            detailsFrame.style.flex = `0 0 ${detailsPct}%`;
+            if (chart) chart.applyOptions({ height: document.getElementById('chart-frame').clientHeight });
+        }
+    }, 100);
 }
 function updateNewsDetailTitle() {
     const title = document.getElementById('news-detail-title');
@@ -415,18 +432,26 @@ function setupStrategy() {
         const settings = {
             symbol,
             gridMin: parseFloat(document.getElementById('strat-grid-min').value),
-            gridMax: parseFloat(document.getElementById('strat-grid-max').value),
+            gridMax: parseFloat(document.getElementById('strat-grid-max').value)
+        };
+        // Save global settings (Equity Multiplier, LR Weeks, ATR%)
+        const globalSettings = {
+            equityMultiplier: parseFloat(document.getElementById('strat-equity-mult').value),
             lrWeeks: parseInt(document.getElementById('strat-lr-weeks').value),
             atrPct: parseFloat(document.getElementById('strat-atr-pct').value)
         };
-        await fetch('/api/grid-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
-        alert('Grid settings saved for ' + symbol);
+        await Promise.all([
+            fetch('/api/grid-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }),
+            fetch('/api/strategy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ strategy: globalSettings }) })
+        ]);
+        alert('Settings saved for ' + symbol);
         loadGridTable();
     };
     document.getElementById('strat-save').addEventListener('click', saveStrategy);
     document.getElementById('strat-save-grid').addEventListener('click', saveGridSettings);
-    // Live update grid table when settings change
-    ['strat-grid-min', 'strat-grid-max', 'strat-lr-weeks', 'strat-atr-pct'].forEach(id => {
+    // Live update grid table only for Grid Min/Max (per-symbol)
+    // LR Weeks and ATR% are global, don't trigger live update
+    ['strat-grid-min', 'strat-grid-max'].forEach(id => {
         document.getElementById(id).addEventListener('input', () => {
             clearTimeout(window._gridUpdateTimeout);
             window._gridUpdateTimeout = setTimeout(() => loadGridTable(), 500);
@@ -458,11 +483,9 @@ async function loadGridTable() {
     try {
         const symbol = document.getElementById('symbol-select').value || '.ND-';
         const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId + '&symbol=' + symbol + '&t=' + Date.now())).json();
-        // Update grid settings inputs with per-symbol values
+        // Update grid settings inputs with per-symbol values (only Grid Min/Max)
         if (d.gridMin !== undefined) document.getElementById('strat-grid-min').value = d.gridMin;
         if (d.gridMax !== undefined) document.getElementById('strat-grid-max').value = d.gridMax;
-        if (d.lrWeeks !== undefined) document.getElementById('strat-lr-weeks').value = d.lrWeeks;
-        if (d.atrPct !== undefined) document.getElementById('strat-atr-pct').value = d.atrPct;
         const el = document.getElementById('grid-table'); if (!el) return;
         if (!d || !d.grids || d.grids.length === 0) { el.innerHTML = '<p class="hint">No grid config (EA not connected or no strategy saved)</p>'; return; }
         const symbolLabel = document.getElementById('grid-symbol-label');

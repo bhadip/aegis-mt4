@@ -220,13 +220,12 @@ function buildGridConfig(acct, symbol){
   const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
   
   // Use per-symbol grid settings if available, otherwise use defaults
+  // Only Grid Min/Max are per-symbol. LR Weeks, ATR%, Equity Multiplier are global.
   const symSettings = gridSettings[symbol] || {};
   const gridMin = symSettings.gridMin !== undefined ? symSettings.gridMin : modeState.strategy.gridMin;
   const gridMax = symSettings.gridMax !== undefined ? symSettings.gridMax : modeState.strategy.gridMax;
-  const lrWeeks = symSettings.lrWeeks !== undefined ? symSettings.lrWeeks : modeState.strategy.lrWeeks;
-  const atrPct = symSettings.atrPct !== undefined ? symSettings.atrPct : modeState.strategy.atrPct;
   
-  // Calculate number of grids from equity and multiplier
+  // Calculate number of grids from equity and multiplier (global)
   const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
   const equity = st ? st.equity : 3000;
   const multiplier = modeState.strategy.equityMultiplier || 2500;
@@ -236,9 +235,9 @@ function buildGridConfig(acct, symbol){
   const numGrids = Math.max(1, maxPositions - 1);
   
   const grids = calculateGrids(gridMin, gridMax, numGrids, symbol, equity, multiplier);
-  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct };
+  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax };
   gridConfigs[acct+'_'+symbol] = result;
-  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions, gridMin, gridMax, lrWeeks, atrPct });
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions, gridMin, gridMax });
   return result;
 }
 function updateGridConfigs(){
@@ -309,9 +308,12 @@ app.get('/api/grid-config', (req, res) => {
   res.json(gridConfigs[key] || buildGridConfig(accountId, sym)); 
 });
 app.post('/api/grid-settings', (req, res) => {
-  const {symbol, gridMin, gridMax, lrWeeks, atrPct} = req.body;
+  const {symbol, gridMin, gridMax} = req.body;
   if(!symbol) return res.status(400).json({error: 'symbol required'});
-  gridSettings[symbol] = { gridMin, gridMax, lrWeeks, atrPct };
+  // Only save Grid Min/Max per symbol. LR Weeks, ATR%, Equity Multiplier are global.
+  if(!gridSettings[symbol]) gridSettings[symbol] = {};
+  if(gridMin !== undefined) gridSettings[symbol].gridMin = gridMin;
+  if(gridMax !== undefined) gridSettings[symbol].gridMax = gridMax;
   saveJson('grid-settings.json', gridSettings);
   // Rebuild grid configs for all accounts with this symbol
   const accounts = discoverAccounts();
