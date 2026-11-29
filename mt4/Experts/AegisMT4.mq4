@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.17.7    |
+//|                                  Aegis Trading System v0.17.8    |
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version   "0.17.7"
+#property version   "0.17.8"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -20,8 +20,8 @@ string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.17.7] Init. Account=",RealAccountId," Symbol=",Symbol());
-    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.7\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
+    Print("[AegisMT4 v0.17.8] Init. Account=",RealAccountId," Symbol=",Symbol());
+    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.8\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }

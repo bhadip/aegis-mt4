@@ -28,7 +28,8 @@ let newsConfig = { enabled: true, telegramAlert: true, presets: {
 let accountConfig = { accounts: {} };
 let marginAlertState = {};
 let eaVersions = {};
-let riskScores = {};
+let riskScores = {};  // Current risk scores per symbol
+let riskScoreHistory = {};  // Historical risk scores: {symbol: [{score, timestamp}]}
 let gridConfigs = {};
 
 try { const loaded = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8')); modeState = Object.assign(modeState, loaded); if(loaded.strategy) modeState.strategy = Object.assign(modeState.strategy, loaded.strategy); } catch(_){}
@@ -133,6 +134,11 @@ async function scanNews(instrument){
   const prev = riskScores[instrument] || {};
   const stale = prev.score === risk && prev.headlineCount === matchedCount && (Date.now() - prev.lastScan) < 3600000;
   riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: Date.now(), stale };
+  // Store in history (keep last 28 days)
+  if(!riskScoreHistory[instrument]) riskScoreHistory[instrument] = [];
+  riskScoreHistory[instrument].push({ score: risk, timestamp: Date.now() });
+  const cutoff = Date.now() - (28 * 24 * 60 * 60 * 1000);
+  riskScoreHistory[instrument] = riskScoreHistory[instrument].filter(h => h.timestamp > cutoff);
   return riskScores[instrument];
 }
 function biasFromScore(s){ return s > 60 ? 'Bearish' : s < 40 ? 'Bullish' : 'Neutral'; }
@@ -166,33 +172,61 @@ function scheduleNews(instrument){
 setInterval(runNewsScanLoop, 5*60000);
 scheduleNews('.ND-'); scheduleNews('XAUUSD');
 
-function calculateGrids(gridMin, gridMax, maxLevels, riskScore){
-  // Use defaults if values are 0 or missing
+function calculateGrids(gridMin, gridMax, maxLevels, symbol){
   const min = gridMin || 60;
   const max = gridMax || 170;
-  const range = max - min; const step = range / Math.max(1, maxLevels);
+  const range = max - min;
+  
+  // Get historical risk score range for this symbol (last 4 weeks)
+  let riskMin = 35, riskMax = 70;  // Default range
+  if(riskScoreHistory[symbol] && riskScoreHistory[symbol].length > 0){
+    const scores = riskScoreHistory[symbol].map(h => h.score);
+    riskMin = Math.min(...scores);
+    riskMax = Math.max(...scores);
+    // Ensure minimum range width
+    if(riskMax - riskMin < 35){
+      const mid = (riskMin + riskMax) / 2;
+      riskMin = Math.max(0, mid - 17.5);
+      riskMax = Math.min(100, mid + 17.5);
+    }
+  }
+  
+  const step = range / Math.max(1, maxLevels);
   const grids = [];
   for(let i=1; i<=maxLevels; i++){
     const base = min + (i-1)*step;
-    const final = base * (1 + (riskScore||50)/200);
-    grids.push({ level:i, base:Math.round(base), min:Math.round(base), max:Math.round(base + range*0.5), final:Math.round(final) });
+    // Calculate min/max based on risk score range
+    const minWithRisk = base * (1 + riskMin/200);
+    const maxWithRisk = base * (1 + riskMax/200);
+    const currentRisk = riskScores[symbol] ? riskScores[symbol].score : 50;
+    const currentWithRisk = base * (1 + currentRisk/200);
+    grids.push({ 
+      level: i, 
+      base: Math.round(base), 
+      min: Math.round(minWithRisk), 
+      max: Math.round(maxWithRisk), 
+      final: Math.round(currentWithRisk) 
+    });
   }
   return grids;
 }
-function buildGridConfig(acct){
+function buildGridConfig(acct, symbol){
   const subdir = getInstanceForAccount(acct);
-  const syms = subdir ? symbolsFor(acct) : [];
-  const symbol = syms.length ? syms[0] : '.ND-';
   const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
-  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
+  const grids = calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, symbol);
   const result = { symbol, riskScore:rs, grids };
-  gridConfigs[acct] = result;
-  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'.json', { accountId:acct, symbol, riskScore:rs, grids });
+  gridConfigs[acct+'_'+symbol] = result;
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids });
   return result;
 }
 function updateGridConfigs(){
   const accounts = discoverAccounts();
-  for(const [acct, info] of accounts){ if(info.connected) buildGridConfig(acct); }
+  for(const [acct, info] of accounts){
+    if(!info.connected) continue;
+    const syms = symbolsFor(acct);
+    for(const sym of syms){ buildGridConfig(acct, sym); }
+    if(syms.length === 0) buildGridConfig(acct, '.ND-');
+  }
 }
 setInterval(updateGridConfigs, 10000);
 
@@ -245,7 +279,13 @@ app.post('/api/news/config', (req, res) => {
   saveJson('news.json', newsConfig); scheduleNews('.ND-'); scheduleNews('XAUUSD'); res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
-app.get('/api/grid-config', (req, res) => { const {accountId}=req.query; if(!accountId) return res.json(Object.values(gridConfigs)); res.json(gridConfigs[accountId] || buildGridConfig(accountId)); });
+app.get('/api/grid-config', (req, res) => { 
+  const {accountId, symbol}=req.query; 
+  if(!accountId) return res.json(Object.values(gridConfigs));
+  const sym = symbol || (symbolsFor(accountId)[0]) || '.ND-';
+  const key = accountId+'_'+sym;
+  res.json(gridConfigs[key] || buildGridConfig(accountId, sym)); 
+});
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
 async function scanInstrument(instrument){

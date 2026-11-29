@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.8] - 2026-11-29
+### Fixed
+- **Grid Distance Table per-symbol**: Now calculates grids per symbol using historical risk scores (last 4 weeks). Shows Min/Max/Current based on risk score range. Defaults to 35%-70% range if no history.
+- **Zoom adjustment**: New charts now show last candle at 3rd position from right, with 2 future candles visible. Reset Zoom returns to this view.
+- **Focus mode flashing**: Fixed - chart no longer resets view every 5 seconds in focus mode.
+- **Gold chart not showing**: This is expected - EA only writes data for symbols it's attached to. User must attach EA to Gold charts to see Gold data.
+- **W1/MN history**: Each MT4 instance needs charts opened to download history. EA only writes data for attached charts.
+- EA version bumped to 0.17.8 (version string only, no logic changes).
+- Cache-busted to v0.17.8.
+
+# Changelog
+
 ## [0.17.7] - 2026-11-29
 ### Fixed
 - **SOP: Version consistency** - EA now uses 0.17.5 everywhere (version file, #property, OnInit log, version JSON). Never mix versions.

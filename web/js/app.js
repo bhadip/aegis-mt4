@@ -314,7 +314,13 @@ function setupNews() {
     document.getElementById('news-save').addEventListener('click', saveNewsConfig);
     document.getElementById('news-scan-now').addEventListener('click', runNewsScan);
     document.getElementById('details-toggle').addEventListener('click', () => switchDetailsView(detailsView === 'positions' ? 'news' : 'positions'));
-    document.getElementById('reset-zoom').addEventListener('click', () => { userZoomed = false; chart.timeScale().fitContent(); });
+    document.getElementById('reset-zoom').addEventListener('click', () => {
+    userZoomed = false;
+    const visibleBars = Math.min(100, candleData.length);
+    const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
+    const toIdx = candleData.length + 2;
+    chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
+});
 }
 function switchDetailsView(view) {
     detailsView = view;
@@ -428,7 +434,8 @@ async function loadLR() {
 }
 async function loadGridTable() {
     try {
-        const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId)).json();
+        const symbol = document.getElementById('symbol-select').value || '.ND-';
+        const d = await (await fetch('/api/grid-config?accountId=' + currentAccountId + '&symbol=' + symbol)).json();
         const el = document.getElementById('grid-table'); if (!el) return;
         if (!d || !d.grids || d.grids.length === 0) { el.innerHTML = '<p class="hint">No grid config (EA not connected or no strategy saved)</p>'; return; }
         el.innerHTML = `<div style="font-size:0.85rem;color:var(--accent);margin-bottom:0.5rem;">Risk Score: ${d.riskScore||50}/100</div><table class="grid-tbl"><tr><th>Grid</th><th>Min</th><th>Max</th><th>Current</th></tr>${d.grids.map(g => `<tr><td>${g.level}</td><td>${g.min||0}</td><td>${g.max||0}</td><td><strong>${g.final||0}</strong></td></tr>`).join('')}</table>`;
@@ -519,7 +526,7 @@ function wireUI() {
     document.getElementById('color-high-trend').addEventListener('input', e => { colors.highTrend = e.target.value; if (userHighPoints.length > 0) updateTrendSeries('high'); });
     document.getElementById('color-low-trend').addEventListener('input', e => { colors.lowTrend = e.target.value; if (userLowPoints.length > 0) updateTrendSeries('low'); });
     document.getElementById('account-id-select').addEventListener('change', async () => { currentAccountId = document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId', currentAccountId); const sel = document.getElementById('account-id-select'); const opt = sel.options[sel.selectedIndex]; currentAccountTradeable = opt && !opt.textContent.includes('🔒'); syncRadio(); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad = true; userZoomed = false; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
-    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad = true; userZoomed = false; loadCandles(); loadNewsConfig(); loadNewsDetail(); });
+    document.getElementById('symbol-select').addEventListener('change', () => { currentSymbol = document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol', currentSymbol); currentNewsInst = getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent = `(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad = true; userZoomed = false; loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable(); });
     document.getElementById('tf-select').addEventListener('change', () => { currentTF = document.getElementById('tf-select').value; localStorage.setItem('lastTF', currentTF); initialLoad = true; userZoomed = false; loadCandles(); });
     document.getElementById('place-order').addEventListener('click', placeOrder);
 }
@@ -547,13 +554,30 @@ async function loadCandles() {
         for (const line of srLines) { try { candleSeries.removePriceLine(line); } catch (e) {} } srLines = [];
         candleSeries.setData(candleData);
         // Only fit content on initial load or when user hasn't zoomed
-        if (initialLoad || !userZoomed) { setTimeout(() => chart.timeScale().fitContent(), 100); }
+        if (initialLoad || !userZoomed) {
+            setTimeout(() => {
+                const visibleBars = Math.min(100, candleData.length);
+                const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
+                const toIdx = candleData.length + 2;  // 2 future candles
+                chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
+            }, 100);
+        }
         initialLoad = false;
         blLine = candleSeries.createPriceLine({ price: suggestedBL || candleData[candleData.length-1].close, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: suggestedTP || candleData[candleData.length-1].close, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         drawSupportResistance();
         renderPatterns(detectPatterns(candleData));
-        if (focusPosition && chartMode === 'focus') { setTimeout(() => applyFocusLines(), 200); }
+        if (focusPosition && chartMode === 'focus') {
+    setTimeout(() => applyFocusLines(), 200);
+} else {
+    // Only reset view if not in focus mode and user hasn't zoomed
+    if (!userZoomed && initialLoad) {
+        const visibleBars = Math.min(100, candleData.length);
+        const fromIdx = Math.max(0, candleData.length - visibleBars - 2);
+        const toIdx = candleData.length + 2;
+        chart.timeScale().setVisibleLogicalRange({ from: fromIdx, to: toIdx });
+    }
+}
         setStatus('✅ Live MT4 candles [' + tf + ']');
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }
@@ -585,7 +609,7 @@ function applyFocusLines() {
     focusTpSeries.setData(tpData);
     // Scroll to show the entry point
     const idx = candleData.findIndex(c => c.time >= openT);
-    if (idx >= 0) {
+    if (idx >= 0 && !userZoomed) {
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, idx - 20), to: Math.min(candleData.length, idx + 80) });
     }
 }
