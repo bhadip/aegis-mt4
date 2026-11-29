@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.5] - 2026-11-29
+### Fixed
+- Bumped EA version to 0.17.3 (was still 0.17.2).
+- Fixed news summary: now shows only Risk Score, bias, last scan time, STALE duration (no headlines).
+- Fixed Grid Distance Table: now generates config even when no symbols are fresh.
+- Fixed W1/MN chart: now calls fitContent() with delay to ensure all bars render.
+- Fixed Focus mode: Entry/TP lines now appear with delayed rendering.
+- Added Open Trades breakdown: shows total, positions count, and pending orders count separately.
+- Added diagnostic logging for state file locations.
+- Cache-busted to v0.17.5.
+
+# Changelog
+
 ## [0.17.4] - 2026-11-29
 ### Fixed
 - Fixed instance mapping: now only uses state_<acct>.json for mapping, not other file types.

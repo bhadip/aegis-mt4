@@ -448,6 +448,8 @@ async function loadGates() {
         mlEl.textContent = formatPercent(r.marginLevel);
         mlEl.className = 'num ' + getMarginLevelClass(r.marginLevel);
         document.getElementById('detail-trades').textContent = r.openOrders || 0;
+        document.getElementById('detail-positions').textContent = r.positionCount || 0;
+        document.getElementById('detail-orders').textContent = r.orderCount || 0;
         document.getElementById('detail-risk').textContent = (r.riskScore || 50) + '/100';
         fetch('/api/ea-versions').then(r => r.json()).then(versions => { const ver = versions[currentAccountId] || 'unknown'; const e = document.getElementById('ea-version-display'); if(e) e.textContent = '[EA v' + ver + ']'; }).catch(() => {});
         const rs = riskScores || {};
@@ -456,9 +458,10 @@ async function loadGates() {
         const newsEl = document.getElementById('news-summary');
         if (newsEl && newsSum) {
             const bias = newsSum.score > 60 ? '🔴' : newsSum.score < 40 ? '🟢' : '🟡';
+            const biasText = newsSum.score > 60 ? 'Bearish' : newsSum.score < 40 ? 'Bullish' : 'Neutral';
             const lastScan = new Date(newsSum.lastScan).toLocaleTimeString();
             const staleText = newsSum.stale ? ` STALE ${((Date.now()-newsSum.lastScan)/3600000).toFixed(1)}h` : '';
-            newsEl.textContent = `${bias} Risk ${newsSum.score}/100 ${lastScan}${staleText}`;
+            newsEl.textContent = `${bias} Risk ${newsSum.score}/100 ${biasText} ${lastScan}${staleText}`;
         }
         const badges = Object.entries(r.gates).map(([k, v]) => `<span class="gate-badge ${v ? 'gate-ok' : 'gate-bad'}">${k}: ${v ? 'OK' : 'BAD'}</span>`).join('');
         if(el) el.innerHTML = `<div style="margin-bottom:0.5rem;"><strong>Margin:</strong> ${r.marginLevel.toFixed(1)}% (${r.marginStatus})</div><div style="margin-bottom:0.5rem;"><strong>Max Lots:</strong> ${r.maxLots.toFixed(2)}</div><div>${badges}</div>`;
@@ -539,13 +542,13 @@ async function loadCandles() {
         for (const line of srLines) { try { candleSeries.removePriceLine(line); } catch (e) {} } srLines = [];
         candleSeries.setData(candleData);
         // Only fit content on initial load or when user hasn't zoomed
-        if (initialLoad || !userZoomed) { chart.timeScale().fitContent(); }
+        if (initialLoad || !userZoomed) { setTimeout(() => chart.timeScale().fitContent(), 100); }
         initialLoad = false;
         blLine = candleSeries.createPriceLine({ price: suggestedBL || candleData[candleData.length-1].close, color: colors.buyLimit, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: 'Buy-Limit' });
         tpLine = candleSeries.createPriceLine({ price: suggestedTP || candleData[candleData.length-1].close, color: colors.tp, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Take Profit' });
         drawSupportResistance();
         renderPatterns(detectPatterns(candleData));
-        if (focusPosition && chartMode === 'focus') applyFocusLines();
+        if (focusPosition && chartMode === 'focus') { setTimeout(() => applyFocusLines(), 200); }
         setStatus('✅ Live MT4 candles [' + tf + ']');
         document.getElementById('current-symbol').textContent = 'Account ' + currentAccountId + ' | [' + (symbol || currentSymbol) + ' ' + tf + ']';
     } catch (e) { if (mySeq === loadSeq) { setStatus('Candle load failed: ' + e.message, true); console.error(e); } }

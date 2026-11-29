@@ -57,7 +57,7 @@ cleanupLegacy();
 
 const FRIENDLY_NAMES = { default: 'Default', uat: 'UAT', ct: 'CT', fct: 'FCT', pct: 'PCT' };
 function getInstanceForAccount(acct){
-  // Only map based on state file, not other file types
+  // Only map based on state file
   for(const subdir of getSubdirs()){
     const f = 'state_'+acct+'.json';
     if(fs.existsSync(path.join(EA_DIR,subdir,f))) return subdir;
@@ -188,8 +188,7 @@ function updateGridConfigs(){
     if(!info.connected) continue;
     const subdir = getInstanceForAccount(acct); if(!subdir) continue;
     const syms = symbolsFor(acct);
-    if(!syms.length) continue;
-    const symbol = syms[0];
+    const symbol = syms.length ? syms[0] : '.ND-';
     const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
     const grids = calculateGrids(strat.gridMin, strat.gridMax, maxLevels, rs);
     gridConfigs[acct] = { symbol, riskScore:rs, grids };
@@ -268,16 +267,7 @@ app.get('/api/grid-config', (req, res) => {
   const subdir=getInstanceForAccount(accountId);
   if(!subdir) return res.json(null);
   const syms=symbolsFor(accountId);
-  if(!syms.length){
-    // Generate default grid config even without symbols
-    const rs=50;
-    const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
-    const result = {symbol:'.ND-', riskScore:rs, grids};
-    atomicWriteIn(subdir, 'grid_config_'+accountId+'.json', { accountId, symbol:'.ND-', riskScore:rs, grids });
-    gridConfigs[accountId] = result;
-    return res.json(result);
-  }
-  const symbol=syms[0];
+  const symbol = syms.length ? syms[0] : '.ND-';
   const rs=riskScores[symbol]?riskScores[symbol].score:50;
   const grids=calculateGrids(modeState.strategy.gridMin, modeState.strategy.gridMax, 4, rs);
   const result = {symbol, riskScore:rs, grids};
@@ -328,7 +318,10 @@ app.get('/api/gates', (req,res)=>{
   const maxLots=Math.floor(eq/(strat.equityMultiplier||2500))*0.01;
   let ms='safe'; if(ml<500)ms='danger'; else if(ml<1000)ms='warning'; else if(ml>=2000)ms='very-safe';
   const cfg=accountConfig.accounts[accountId]||{}; const rs=riskScores['.ND-']?riskScores['.ND-'].score:50;
-  res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:rs,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
+  // Count positions and orders separately
+  const positions = mergeFiles('positions_', accountId);
+  const orders = mergeFiles('orders_', accountId);
+  res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:rs,positionCount:positions.length,orderCount:orders.length,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
 app.post('/api/suggestion/demo', (req,res)=> res.json(makeSuggestion(req.body.text||'Demo suggestion', req.body.instrument||'.ND-')));
