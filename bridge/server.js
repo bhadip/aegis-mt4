@@ -314,7 +314,9 @@ app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!ac
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId='502563413'}=req.query; const subdir=getInstanceForAccount(accountId);
   if(!subdir) return res.json({symbol,tf,source:'none',serverOffset:0,candles:[]});
-  const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json'; const data=readJsonIn(subdir, fname);
+  const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json';
+  if(req.query.refresh==='1'){ try{ fs.unlinkSync(path.join(EA_DIR,subdir,fname)); }catch(e){} }
+  const data=readJsonIn(subdir, fname);
   let candles=null; if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
   const age=fileAgeIn(subdir,fname);
   if(candles&&candles.length) return res.json({symbol,tf,source:age<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});

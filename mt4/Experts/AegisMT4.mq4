@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.17.15    |
+//|                                  Aegis Trading System v0.17.16    |
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version   "0.17.15"
+#property version   "0.17.16"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -20,8 +20,8 @@ string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.17.15] Init. Account=",RealAccountId," Symbol=",Symbol());
-    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.15\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
+    Print("[AegisMT4 v0.17.16] Init. Account=",RealAccountId," Symbol=",Symbol());
+    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.16\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }
@@ -44,7 +44,7 @@ string ReadFile(string fname){
 void OnTimer(){
     StateC+=InpPollMs; CandleC+=InpPollMs;
     HandleCommand(); HandleCandleReq();
-    if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); WriteDistances(); WriteLR(); WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.15\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}"); StateC=0; }
+    if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); WriteDistances(); WriteLR(); WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.16\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}"); StateC=0; }
     if(CandleC>=InpCandlePushMs){ PushAllTFs(Symbol()); CandleC=0; }
 }
 
@@ -106,8 +106,11 @@ double ReadLRATH(string symbol){ string c=ReadFile("lr_"+RealAccountId+"_"+symbo
 
 int PushCandles(string symbol, string tf, int count){
     int period=TfToPeriod(tf); string arr="["; int got=0;
+    datetime lastT=0;
     for(int shift=count-1; shift>=0; shift--){
         datetime t=iTime(symbol,period,shift); if(t==0) continue;
+        if(lastT!=0 && t<=lastT) break;
+        lastT=t;
         if(StringLen(arr)>1) arr+=",";
         arr+="{\"time\":"+IntegerToString((long)t)+",\"open\":"+DoubleToString(iOpen(symbol,period,shift),Digits())+",\"high\":"+DoubleToString(iHigh(symbol,period,shift),Digits())+",\"low\":"+DoubleToString(iLow(symbol,period,shift),Digits())+",\"close\":"+DoubleToString(iClose(symbol,period,shift),Digits())+"}";
         got++;

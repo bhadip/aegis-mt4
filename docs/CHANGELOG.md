@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.16] - 2026-11-30
+### Fixed
+- **ROOT CAUSE of thin/clustered/empty candles**: when MT4 history for a symbol isn't loaded, iTime() returns repeated/zero times. EA PushCandles now stops at the first non-monotonic bar (never emits a bad file). RECOMPILE REQUIRED.
+- **Web candle validation**: sanitizeCandles() drops non-finite/non-monotonic bars; if >50% are bad the file is flagged 'history loading' and never rendered as garbage.
+- **Robust rebuild**: on symbol/tf/account change the series is cleared then repopulated, so corrupt data can no longer stick across instance switches.
+- **Force refresh**: /api/candles?refresh=1 deletes the stale file and re-requests; web auto-retries once and a floating refresh button forces a clean pull without reattaching.
+- **Floating Symbol pill**: top-right fixed-position pill with Symbol select + refresh button; stays in sync with sidebar selector; usable while editing Grid/News without scrolling.
+- EA version 0.17.16; cache-busted 0.17.16.
+
+# Changelog
+
 ## [0.17.15] - 2026-11-30
 ### Fixed
 - **News Telegram cadence**: Removed the 5-min global override. Single scheduler now scans each instrument only when its OWN busy/quiet schedule elapses (ND100 120/240min, Gold 60/120min). No more 5/10-min spam.

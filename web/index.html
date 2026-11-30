@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aegis MT4</title>
     <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.15">
+    <link rel="stylesheet" href="css/style.css?v=0.17.16">
     <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -40,6 +40,7 @@
         </div>
     </div>
     <main>
+    <div id="float-symbol-bar"><label>Symbol</label><select id="float-symbol-select"></select><button id="float-refresh" title="Force refresh candles">&#8635;</button></div>
         <aside class="sidebar" id="sidebar">
             <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
             <div class="panel">
@@ -179,6 +180,6 @@
             </div>
         </section>
     </main>
-    <script src="js/app.js?v=0.17.15"></script>
+    <script src="js/app.js?v=0.17.16"></script>
 </body>
 </html>

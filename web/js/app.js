@@ -184,8 +184,9 @@ function updateTradeableUI(){ const b=document.getElementById('place-order'); if
 async function loadSymbols(){
   try{ const syms=await(await fetch('/api/symbols?accountId='+currentAccountId)).json(); const select=document.getElementById('symbol-select'); if(!select)return;
     const prev=select.value||currentSymbol;
-    select.innerHTML=(syms.length?syms:['.ND-']).map(s=>`<option value="${s}" title="${s}">${formatSymbol(s)}</option>`).join('');
-    currentSymbol=syms.includes(prev)?prev:(syms[0]||'.ND-'); select.value=currentSymbol; currentNewsInst=getSymbolInstrument(currentSymbol);
+    const opts=(syms.length?syms:['.ND-']).map(s=>`<option value="${s}" title="${s}">${formatSymbol(s)}</option>`).join('');
+    select.innerHTML=opts; const fl=document.getElementById('float-symbol-select'); if(fl) fl.innerHTML=opts;
+    currentSymbol=syms.includes(prev)?prev:(syms[0]||'.ND-'); select.value=currentSymbol; if(fl) fl.value=currentSymbol; currentNewsInst=getSymbolInstrument(currentSymbol);
     document.getElementById('news-current-symbol').textContent=`(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle();
   }catch(e){console.error(e);}
 }
@@ -340,7 +341,9 @@ function wireUI(){
   document.getElementById('color-high-trend').addEventListener('input',e=>{colors.highTrend=e.target.value; if(userHighPoints.length)updateTrendSeries('high');});
   document.getElementById('color-low-trend').addEventListener('input',e=>{colors.lowTrend=e.target.value; if(userLowPoints.length)updateTrendSeries('low');});
   document.getElementById('account-id-select').addEventListener('change',async()=>{ currentAccountId=document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId',currentAccountId); const sel=document.getElementById('account-id-select'); const opt=sel.options[sel.selectedIndex]; currentAccountTradeable=opt&&!opt.textContent.includes('🔒'); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad=true; chartKey=''; userZoomed=false; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
-  document.getElementById('symbol-select').addEventListener('change',()=>{ currentSymbol=document.getElementById('symbol-select').value; localStorage.setItem('lastSymbol',currentSymbol); currentNewsInst=getSymbolInstrument(currentSymbol); document.getElementById('news-current-symbol').textContent=`(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle(); initialLoad=true; chartKey=''; userZoomed=false; gridSettingsDirty=false; loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable(); });
+  document.getElementById('symbol-select').addEventListener('change',e=>applySymbolChange(e.target.value));
+  const fl=document.getElementById('float-symbol-select'); if(fl) fl.addEventListener('change',e=>applySymbolChange(e.target.value));
+  const rf=document.getElementById('float-refresh'); if(rf) rf.addEventListener('click',()=>{ window._forceRefresh=true; window._autoRefreshed=false; loadCandles(); });
   document.getElementById('tf-select').addEventListener('change',()=>{ currentTF=document.getElementById('tf-select').value; localStorage.setItem('lastTF',currentTF); initialLoad=true; chartKey=''; userZoomed=false; loadCandles(); });
   document.getElementById('place-order').addEventListener('click',placeOrder);
 }
@@ -351,23 +354,54 @@ function calculateTargetProfit(){
   document.getElementById('target-profit').value=profit.toFixed(2);
 }
 
+function sanitizeCandles(arr){
+  if(!Array.isArray(arr)) return {clean:[],corrupt:true};
+  let prev=-Infinity; const clean=[]; let bad=0;
+  for(const c of arr){
+    const t=c.time;
+    if(!isFinite(t)||t<=0){ bad++; continue; }
+    if(t<=prev){ bad++; continue; }
+    prev=t; clean.push(c);
+  }
+  const corrupt = arr.length>10 && clean.length < arr.length*0.5;
+  return {clean,corrupt};
+}
+function applySymbolChange(value){
+  currentSymbol=value; localStorage.setItem('lastSymbol',value); currentNewsInst=getSymbolInstrument(value);
+  const ss=document.getElementById('symbol-select'); if(ss) ss.value=value;
+  const fl=document.getElementById('float-symbol-select'); if(fl) fl.value=value;
+  document.getElementById('news-current-symbol').textContent='('+formatSymbol(value)+')'; updateNewsDetailTitle();
+  initialLoad=true; chartKey=''; userZoomed=false; gridSettingsDirty=false; window._autoRefreshed=false;
+  loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable();
+}
 async function loadCandles(){
   const symbol=document.getElementById('symbol-select').value; const tf=document.getElementById('tf-select').value;
   currentSymbol=symbol; currentTF=tf; const mySeq=++loadSeq;
   try{
-    const url='/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+tf+'&accountId='+currentAccountId;
+    const refresh = window._forceRefresh?1:0; window._forceRefresh=false;
+    const url='/api/candles?symbol='+encodeURIComponent(symbol)+'&tf='+tf+'&accountId='+currentAccountId+(refresh?'&refresh=1':'');
     const data=await(await fetch(url)).json(); if(mySeq!==loadSeq)return;
     serverOffset=data.serverOffset||0;
-    const hasData=data&&Array.isArray(data.candles)&&data.candles.length>0;
-    if(!hasData){ candleSeries.setData([]); if(blLine){candleSeries.removePriceLine(blLine);blLine=null;} if(tpLine){candleSeries.removePriceLine(tpLine);tpLine=null;} for(const l of srLines){try{candleSeries.removePriceLine(l);}catch(e){}} srLines=[]; clearFocusLines(); setStatus('No data for '+tf,true); return; }
-    candleData=data.candles.map(c=>({time:c.time-serverOffset,open:c.open,high:c.high,low:c.low,close:c.close}));
+    const {clean,corrupt}=sanitizeCandles((data.candles||[]).map(c=>({time:c.time-serverOffset,open:c.open,high:c.high,low:c.low,close:c.close})));
+    const hasData=clean.length>0 && !corrupt;
+    if(!hasData){
+      candleSeries.setData([]);
+      if(blLine){candleSeries.removePriceLine(blLine);blLine=null;} if(tpLine){candleSeries.removePriceLine(tpLine);tpLine=null;}
+      for(const l of srLines){try{candleSeries.removePriceLine(l);}catch(e){}} srLines=[];
+      clearFocusLines(); chartKey='';
+      setStatus(corrupt?('\u26a0\ufe0f '+formatSymbol(symbol)+' '+tf+' history loading - click \u21bb'):'No data for '+tf+' - click \u21bb',true);
+      if(!window._autoRefreshed){ window._autoRefreshed=true; setTimeout(()=>{ window._forceRefresh=true; loadCandles(); },1500); }
+      return;
+    }
+    window._autoRefreshed=false;
+    candleData=clean;
     if(candleData.length>=2) barInterval=candleData[1].time-candleData[0].time;
     const newKey=symbol+'|'+tf+'|'+currentAccountId;
     if(newKey!==chartKey){
-      // Full rebuild only on key change
       chartKey=newKey;
       if(blLine){candleSeries.removePriceLine(blLine);blLine=null;} if(tpLine){candleSeries.removePriceLine(tpLine);tpLine=null;}
       for(const l of srLines){try{candleSeries.removePriceLine(l);}catch(e){}} srLines=[];
+      candleSeries.setData([]);
       candleSeries.setData(candleData);
       blLine=candleSeries.createPriceLine({price:suggestedBL||candleData[candleData.length-1].close,color:colors.buyLimit,lineWidth:2,lineStyle:LightweightCharts.LineStyle.Solid,axisLabelVisible:true,title:'Buy-Limit'});
       tpLine=candleSeries.createPriceLine({price:suggestedTP||candleData[candleData.length-1].close,color:colors.tp,lineWidth:2,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:'Take Profit'});
