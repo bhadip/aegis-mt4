@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.14] - 2026-11-29
+### Fixed
+- **EA version UNKNOWN**: Fixed cleanupLegacy() to preserve version_*.json files. Now shows actual EA version even without recompile.
+- **News summary position**: Fixed with !important CSS flags to override any conflicts.
+- **Grid Min/Max can't change**: Removed live update listeners. Settings only update when Save button clicked.
+- **ALL settings per-symbol**: Grid Min, Grid Max, LR Weeks, Max% LR, Equity Multiplier, Base Lot all saved per symbol.
+- **Chart zoom**: Simplified to just fitContent() - no custom range calculation.
+- **Splitter adjustment**: Chart redraws after splitter moves.
+- EA version bumped to 0.17.14 (version string only).
+- Cache-busted to v0.17.14.
+
+# Changelog
+
 ## [0.17.13] - 2026-11-29
 ### Fixed
 - **Header news summary**: Fixed with inline flexbox styles - now properly on right side.
