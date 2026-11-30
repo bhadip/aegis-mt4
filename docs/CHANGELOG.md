@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.18] - 2026-11-30
+### Fixed
+- **ROOT CAUSE of blank UI (v0.17.17 regression)**: a top-level `document.getElementById('balance-slider').addEventListener(...)` threw and aborted the whole script before `init()` ran, leaving dropdowns empty / chart black. Removed ALL top-level DOM access; wiring now happens inside `init()`/`wireUI()`.
+- **Defensive init**: each init step is wrapped in try/catch so a single failing API can no longer blank the entire dashboard.
+- **Clean app.js rewrite**: replaced fragile stacked `replace()` patches with one self-consistent file (header-center buttons, float symbol+TF+refresh+zoom, balance slider, max-price, configured-LR weeks, sanitize, robust rebuild, focus, sorting, target profit).
+- **Max price endpoint** now returns configured `lrWeeks` so the LR display reflects the user's per-symbol setting.
+- EA version 0.17.18 (version string only); cache-busted 0.17.18.
+
+# Changelog
+
 ## [0.17.17] - 2026-11-30
 ### Added
 - **UI Overhaul**: TRADING MODE, CHART MODE, ACCOUNT SETTINGS moved to header center (compact buttons). Floating symbol/timeframe pill + refresh + reset-zoom at top-left of chart. Lot Size moved to top of Trade Setup. BL/TP swapped (TP above for LONG). Buttons side-by-side: '↻ Setup' & 'Order+Monitor'.

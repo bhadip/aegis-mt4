@@ -346,7 +346,8 @@ app.get('/api/max-price', (req,res)=>{
     const lr=readJsonIn(subdir,'lr_'+accountId+'_'+sym+'.json');
     const gs=gridSettings[sym]||{};
     const atrPct=gs.atrPct!==undefined?gs.atrPct:modeState.strategy.atrPct||85;
-    if(lr&&lr.ath){ out[sym]={maxPrice:lr.ath-(lr.lr*atrPct/100),ath:lr.ath,atl:lr.atl,lr:lr.lr,atrPct}; }
+    const lrWeeks=gs.lrWeeks!==undefined?gs.lrWeeks:modeState.strategy.lrWeeks||4;
+    if(lr&&lr.ath){ out[sym]={maxPrice:lr.ath-(lr.lr*atrPct/100),ath:lr.ath,atl:lr.atl,lr:lr.lr,atrPct,lrWeeks}; }
   }
   res.json(out);
 });
