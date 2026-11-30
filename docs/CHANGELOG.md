@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.17] - 2026-11-30
+### Added
+- **UI Overhaul**: TRADING MODE, CHART MODE, ACCOUNT SETTINGS moved to header center (compact buttons). Floating symbol/timeframe pill + refresh + reset-zoom at top-left of chart. Lot Size moved to top of Trade Setup. BL/TP swapped (TP above for LONG). Buttons side-by-side: '↻ Setup' & 'Order+Monitor'.
+- **Balance Slider**: Click 'Balance' in Account Detail to open vertical slider. Slide up=topup, down=withdraw. Live calculation: Equity=Balance+Trade, Free Margin=Equity-Margin, Margin Level=Free Margin/Margin*100%. Color updates live. Close slider reverts to actual numbers.
+- **Max Entry Price**: Displayed per symbol in Grid Settings panel. Formula: ATH - (ATR% × LR). Helps enforce discipline (never open at/above this price).
+- **LR Display Fix**: Now shows configured LR weeks from gridSettings, not EA's hardcoded value.
+- **News Scheduler Fix**: Added 5-min minimum cooldown between scans. Track schedule changes to reset timer. Removed immediate startup scan. Prevents rapid-fire (11-min gaps).
+- **Risk Score**: Removed from Account Detail (redundant with header). Header shows current symbol's news risk.
+- EA version 0.17.17; cache-busted 0.17.17.
+
+# Changelog
+
 ## [0.17.16] - 2026-11-30
 ### Fixed
 - **ROOT CAUSE of thin/clustered/empty candles**: when MT4 history for a symbol isn't loaded, iTime() returns repeated/zero times. EA PushCandles now stops at the first non-monotonic bar (never emits a bad file). RECOMPILE REQUIRED.

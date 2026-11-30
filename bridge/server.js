@@ -151,11 +151,19 @@ function getSchedule(instrument){ const cfg = newsConfig.presets[instrument] || 
 
 // Single scheduler: each instrument scans only when its OWN schedule elapsed. No 5-min global override.
 const lastScanAt = { '.ND-': 0, 'XAUUSD': 0 };
+const lastScheduleChange = { '.ND-': Date.now(), 'XAUUSD': Date.now() };
+const MIN_COOLDOWN = 5 * 60 * 1000; // 5 min minimum between scans
 async function newsSchedulerTick(){
   if(!newsConfig.enabled) return;
   for(const inst of ['.ND-','XAUUSD']){
     const mins = getSchedule(inst);
-    if(Date.now() - lastScanAt[inst] >= mins*60000){
+    const elapsed = Date.now() - lastScanAt[inst];
+    const cooldown = Math.max(mins * 60000, MIN_COOLDOWN);
+    // Reset timer if schedule changed (busy/quiet transition)
+    if(Date.now() - lastScheduleChange[inst] < 60000 && elapsed < cooldown){
+      lastScanAt[inst] = Date.now() - cooldown; // force wait for new schedule
+    }
+    if(elapsed >= cooldown){
       lastScanAt[inst] = Date.now();
       const res = await scanNews(inst);
       if(res){
@@ -176,8 +184,7 @@ async function newsSchedulerTick(){
     }
   }
 }
-setInterval(newsSchedulerTick, 30000); // check every 30s; actual scan gated by per-instrument schedule
-newsSchedulerTick();
+setInterval(newsSchedulerTick, 60000); // check every 60s
 
 // ---- Grid Distance (ALL settings per-symbol) ----
 function calculateGrids(gridMin, gridMax, numGrids, symbol){
@@ -332,6 +339,17 @@ app.get('/api/alerts', (req,res)=>{ res.json(alerts.filter(a=>a.status==='PENDIN
 app.post('/api/alert/:id/execute', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='EXECUTED'; res.json({status:'executed',alert:a}); });
 app.post('/api/alert/:id/dismiss', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='DISMISSED'; res.json({status:'dismissed',alert:a}); });
 
+app.get('/api/max-price', (req,res)=>{
+  const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json({});
+  const syms=symbolsFor(accountId); const out={};
+  for(const sym of syms){
+    const lr=readJsonIn(subdir,'lr_'+accountId+'_'+sym+'.json');
+    const gs=gridSettings[sym]||{};
+    const atrPct=gs.atrPct!==undefined?gs.atrPct:modeState.strategy.atrPct||85;
+    if(lr&&lr.ath){ out[sym]={maxPrice:lr.ath-(lr.lr*atrPct/100),ath:lr.ath,atl:lr.atl,lr:lr.lr,atrPct}; }
+  }
+  res.json(out);
+});
 app.get('/api/gates', (req,res)=>{
   const {accountId='502563413'}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json({connected:false,gates:{}});
   const st=readJsonIn(subdir,'state_'+accountId+'.json'); if(!st) return res.json({connected:false,gates:{}});

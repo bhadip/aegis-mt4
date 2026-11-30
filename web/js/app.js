@@ -166,7 +166,7 @@ async function init(){
 }
 
 async function saveAccountTradeable(t){ const payload={accounts:{}}; payload.accounts[currentAccountId]={tradeable:t}; try{ await fetch('/api/account-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); currentAccountTradeable=t; updateTradeableUI(); updateToggleButton(); }catch(e){console.error(e);} }
-function setupAccountConfig(){ const t=document.getElementById('account-mode-toggle'); if(t) t.addEventListener('click',async()=>{ await saveAccountTradeable(!currentAccountTradeable); }); }
+function setupAccountConfig(){  }
 function updateToggleButton(){ const t=document.getElementById('account-mode-toggle'); if(!t)return; if(currentAccountTradeable){t.textContent='✅ Allow Trading';t.style.background='#10b981';t.style.color='#fff';} else {t.textContent='🔒 Monitoring-only';t.style.background='#ef4444';t.style.color='#fff';} }
 
 async function loadAccounts(){
@@ -185,7 +185,7 @@ async function loadSymbols(){
   try{ const syms=await(await fetch('/api/symbols?accountId='+currentAccountId)).json(); const select=document.getElementById('symbol-select'); if(!select)return;
     const prev=select.value||currentSymbol;
     const opts=(syms.length?syms:['.ND-']).map(s=>`<option value="${s}" title="${s}">${formatSymbol(s)}</option>`).join('');
-    select.innerHTML=opts; const fl=document.getElementById('float-symbol-select'); if(fl) fl.innerHTML=opts;
+    select.innerHTML=opts; const fl=document.getElementById('float-symbol-select'); if(fl) fl.innerHTML=opts; const ft=document.getElementById('float-tf-select'); if(ft) ft.value=currentTF;
     currentSymbol=syms.includes(prev)?prev:(syms[0]||'.ND-'); select.value=currentSymbol; if(fl) fl.value=currentSymbol; currentNewsInst=getSymbolInstrument(currentSymbol);
     document.getElementById('news-current-symbol').textContent=`(${formatSymbol(currentSymbol)})`; updateNewsDetailTitle();
   }catch(e){console.error(e);}
@@ -200,7 +200,7 @@ function setTradingMode(mode,persist=true){
   if(persist) fetch('/api/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode==='auto'?'auto':'ai_assist'})});
 }
 function setMode(mode){
-  chartMode=mode; const ct=document.getElementById('chart-mode-toggle'); if(ct){ if(mode==='overview'){ct.textContent='👁️ Overview (All)';ct.style.background='#3b82f6';} else {ct.textContent='🎯 Focus (Single)';ct.style.background='#8b5cf6';} ct.style.color='#fff'; }
+  chartMode=mode; const ct=document.getElementById('chart-mode-toggle'); if(ct){ if(mode==='overview'){ct.textContent='👁️ Overview';ct.style.background='#3b82f6';} else {ct.textContent='🎯 Focus';ct.style.background='#8b5cf6';} ct.style.color='#fff'; }
   if(mode==='overview'){ clearFocusLines(); focusPosition=null; lastFocusTicket=null; userZoomed=false; chart.timeScale().fitContent(); }
 }
 
@@ -208,7 +208,7 @@ function setupNews(){
   document.getElementById('news-save').addEventListener('click',saveNewsConfig);
   document.getElementById('news-scan-now').addEventListener('click',runNewsScan);
   document.getElementById('details-toggle').addEventListener('click',()=>switchDetailsView(detailsView==='positions'?'news':'positions'));
-  document.getElementById('reset-zoom').addEventListener('click',()=>{ userZoomed=false; chart.timeScale().fitContent(); });
+  
 }
 function switchDetailsView(view){
   detailsView=view; const t=document.getElementById('details-toggle');
@@ -301,7 +301,7 @@ async function loadGates(){
     document.getElementById('detail-margin').textContent=formatCurrency(r.margin);
     const mlEl=document.getElementById('detail-margin-level'); mlEl.textContent=formatPercent(r.marginLevel); mlEl.className='num '+getMarginLevelClass(r.marginLevel);
     document.getElementById('detail-trades').textContent=(r.positionCount||0)+'+'+(r.orderCount||0);
-    document.getElementById('detail-risk').textContent=(r.riskScore||50)+'/100';
+    // Risk score removed from Account Detail (redundant with header)
     fetch('/api/ea-versions').then(x=>x.json()).then(versions=>{ const ver=versions[currentAccountId]||'unknown'; const e=document.getElementById('ea-version-display'); if(e) e.textContent='[EA v'+ver+']'; }).catch(()=>{});
   }catch(e){console.error(e);}
 }
@@ -327,6 +327,11 @@ function setupDrawing(){
 }
 function updateTrendSeries(type){ const points=type==='high'?userHighPoints:userLowPoints; const series=type==='high'?highTrendSeries:lowTrendSeries; const color=type==='high'?colors.highTrend:colors.lowTrend; if(!points.length){series.setData([]);return;} series.applyOptions({color}); series.setData(getSplinePoints(points)); }
 
+function updateOrderButton(){ const b=document.getElementById('place-order'); if(b){ b.disabled=!currentAccountTradeable; b.style.opacity=currentAccountTradeable?'1':'0.5'; b.style.cursor=currentAccountTradeable?'pointer':'not-allowed'; } }
+function openBalanceSlider(){ const modal=document.getElementById('balance-slider-modal'); modal.style.display='flex'; const slider=document.getElementById('balance-slider'); slider.value=0; updateSliderValues(0); }
+function closeBalanceSlider(){ document.getElementById('balance-slider-modal').style.display='none'; loadGates(); }
+function updateSliderValues(val){ const bal=parseFloat(document.getElementById('detail-balance').textContent.replace(/[^0-9.-]/g,''))||0; const margin=parseFloat(document.getElementById('detail-margin').textContent.replace(/[^0-9.-]/g,''))||0; const trade=val; const equity=bal+trade; const freeMargin=equity-margin; const ml=margin>0?(freeMargin/margin*100):0; document.getElementById('detail-trade').textContent=(trade>=0?'+':'')+trade.toFixed(2); document.getElementById('detail-equity').textContent=formatCurrency(equity); document.getElementById('detail-free-margin').textContent=formatCurrency(freeMargin); const mlEl=document.getElementById('detail-margin-level'); mlEl.textContent=formatPercent(ml); mlEl.className='num '+getMarginLevelClass(ml); }
+document.getElementById('balance-slider').addEventListener('input',e=>updateSliderValues(parseFloat(e.target.value)));
 function wireUI(){
   const bl=document.getElementById('buy-limit'), tp=document.getElementById('take-profit');
   if(bl) bl.addEventListener('input',e=>{const v=parseFloat(e.target.value); if(!isNaN(v)){blPrice=v; if(blLine)blLine.applyOptions({price:v});} calculateTargetProfit();});
@@ -343,7 +348,9 @@ function wireUI(){
   document.getElementById('account-id-select').addEventListener('change',async()=>{ currentAccountId=document.getElementById('account-id-select').value; localStorage.setItem('lastAccountId',currentAccountId); const sel=document.getElementById('account-id-select'); const opt=sel.options[sel.selectedIndex]; currentAccountTradeable=opt&&!opt.textContent.includes('🔒'); updateTradeableUI(); updateToggleButton(); await loadSymbols(); initialLoad=true; chartKey=''; userZoomed=false; await loadCandles(); await loadPositions(); await loadOrders(); await loadGates(); await loadGridTable(); await loadLR(); await loadNewsConfig(); });
   document.getElementById('symbol-select').addEventListener('change',e=>applySymbolChange(e.target.value));
   const fl=document.getElementById('float-symbol-select'); if(fl) fl.addEventListener('change',e=>applySymbolChange(e.target.value));
+  const ft=document.getElementById('float-tf-select'); if(ft){ ft.value=currentTF; ft.addEventListener('change',()=>{ currentTF=ft.value; localStorage.setItem('lastTF',currentTF); initialLoad=true; chartKey=''; userZoomed=false; loadCandles(); }); }
   const rf=document.getElementById('float-refresh'); if(rf) rf.addEventListener('click',()=>{ window._forceRefresh=true; window._autoRefreshed=false; loadCandles(); });
+  const rz=document.getElementById('reset-zoom'); if(rz) rz.addEventListener('click',()=>{ userZoomed=false; chart.timeScale().fitContent(); });
   document.getElementById('tf-select').addEventListener('change',()=>{ currentTF=document.getElementById('tf-select').value; localStorage.setItem('lastTF',currentTF); initialLoad=true; chartKey=''; userZoomed=false; loadCandles(); });
   document.getElementById('place-order').addEventListener('click',placeOrder);
 }
@@ -370,6 +377,7 @@ function applySymbolChange(value){
   currentSymbol=value; localStorage.setItem('lastSymbol',value); currentNewsInst=getSymbolInstrument(value);
   const ss=document.getElementById('symbol-select'); if(ss) ss.value=value;
   const fl=document.getElementById('float-symbol-select'); if(fl) fl.value=value;
+  const ft=document.getElementById('float-tf-select'); if(ft) ft.value=currentTF;
   document.getElementById('news-current-symbol').textContent='('+formatSymbol(value)+')'; updateNewsDetailTitle();
   initialLoad=true; chartKey=''; userZoomed=false; gridSettingsDirty=false; window._autoRefreshed=false;
   loadCandles(); loadNewsConfig(); loadNewsDetail(); loadGridTable();
