@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.19] - 2026-11-30
+### Fixed
+- **ROOT CAUSE of blank chart / empty pill / 0.00 BL-TP / stale 2500 multiplier (v0.17.18 regression)**: v0.17.17 moved Symbol+Timeframe into the float pill and removed the sidebar selects, but app.js still read `$('symbol-select').value`/`$('tf-select').value` unguarded in loadCandles/loadGridTable/placeOrder/saveGrid, and loadSymbols bailed with `if(!select)return`. Those throws were swallowed by defensive init, so nothing drew. Added `getSymbol()`/`getTF()` helpers (float pill first, sidebar fallback, last-known fallback) and made loadSymbols populate the pill even when the sidebar select is absent.
+- Equity Multiplier / Grid Min-Max / LR now load the per-symbol saved values (2500 was only the HTML default shown because loadGridTable was throwing).
+- EA version 0.17.19 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.18] - 2026-11-30
 ### Fixed
 - **ROOT CAUSE of blank UI (v0.17.17 regression)**: a top-level `document.getElementById('balance-slider').addEventListener(...)` threw and aborted the whole script before `init()` ran, leaving dropdowns empty / chart black. Removed ALL top-level DOM access; wiring now happens inside `init()`/`wireUI()`.
