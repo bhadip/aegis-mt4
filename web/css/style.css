@@ -271,7 +271,5 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 #float-controls button:hover { background: #2563eb; }
 .button-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 .button-row button { flex: 1; }
-.modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 100; display: flex; align-items: center; justify-content: center; }
-.modal-content { background: #1e293b; padding: 2rem; border-radius: 12px; max-width: 400px; text-align: center; }
 .clickable { cursor: pointer; }
 .clickable:hover { color: #3b82f6; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.22] - 2026-11-30
+### Fixed
+- **Trade calculation**: Now correctly sums floating profits from /api/positions. Account Detail 'Trade' row shows actual total floating P/L.
+- **Balance slider**: Modal repositioned to top-right (over chart area, not sidebar). Account Detail panel stays clear. Slider now adjusts Balance simulation (not Trade). Trade stays as actual floating profit.
+- **Target Profit Cushion**: Moved from Trade Setup to Grid Settings (per symbol). Renamed to 'Target Profit Cushion'. Trade Setup shows readonly display (e.g. '10%'). Cushion narrows TP-BL range by cushion% (half from each side). Saved per symbol, loaded on symbol change.
+- EA version 0.17.22 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.21] - 2026-11-30
 ### Fixed
 - **Pill display**: Float symbol pill now shows full symbol name (ND100 not ND10) with min-width: 80px.

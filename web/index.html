@@ -66,14 +66,13 @@
                 <select id="account-id-select" style="margin-bottom:0.5rem;"></select>
                 <label>Lot Size <span class="badge">Default: 0.01</span></label>
                 <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
-                <label>Target Profit Safe Cushion (%) <span class="badge">Default: 10</span></label>
-                <input type="number" id="safe-cushion" step="1" min="0" max="50" value="10">
                 <label>Take Profit <span class="hint-inline">(drag line)</span></label>
                 <input type="number" id="take-profit" step="0.01" value="0.00">
                 <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label>
                 <input type="number" id="buy-limit" step="0.01" value="0.00">
                 <label>Target Profit ($)</label>
                 <input type="text" id="target-profit" readonly value="0.00" style="background:#1e293b; color:#10b981; font-weight:600;">
+                <label>Cushion <span id="cushion-display" style="color:var(--accent); font-weight:600;">10%</span></label>
                 <p class="hint">Lot resets to 0.01 after order placement.</p>
                 <div class="button-row">
                     <button id="reset-lines" class="btn-secondary">↻ Setup</button>
@@ -98,6 +97,7 @@
                 <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
                 <div id="lr-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:var(--accent);"></div>
                 <div id="max-price-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:#10b981;"></div>
+                <label>Target Profit Cushion (%)</label><input type="number" id="strat-safe-cushion" step="1" min="0" max="50" value="10">
                 <button id="strat-save-grid" class="btn-primary">Save Grid Settings</button>
             </div>
             <div class="panel">
@@ -178,14 +178,14 @@
             </div>
         </section>
     </main>
-    <div id="balance-slider-modal" class="modal" style="display:none;">
-        <div class="modal-content">
-            <h3>Adjust Balance (Simulation)</h3>
-            <p class="hint">Slide up to topup, down to withdraw. Numbers update live.</p>
-            <input type="range" id="balance-slider" min="-1000" max="1000" value="0" step="10" style="writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 40px; height: 300px;">
-            <div id="slider-values" style="margin-top:1rem; font-family:monospace;"></div>
-            <button onclick="closeBalanceSlider()" style="margin-top:1rem; padding:0.5rem 1rem;">Close</button>
+    <div id="balance-slider-modal" style="display:none; position:fixed; top:70px; right:20px; z-index:100; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:1.5rem; box-shadow:0 8px 24px rgba(0,0,0,0.5); min-width:280px;">
+        <h3 style="margin:0 0 0.5rem 0; font-size:1rem;">Adjust Balance (Simulation)</h3>
+        <p class="hint" style="margin:0 0 1rem 0; font-size:0.8rem;">Slide up = topup, down = withdraw. Account Detail stays live.</p>
+        <div style="display:flex; align-items:center; gap:1rem;">
+            <input type="range" id="balance-slider" min="-1000" max="1000" value="0" step="10" style="writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 40px; height: 200px;">
+            <div id="slider-values" style="font-family:monospace; font-size:0.85rem; flex:1;"></div>
         </div>
+        <button onclick="closeBalanceSlider()" style="margin-top:1rem; padding:0.5rem 1rem; width:100%; background:#3b82f6; color:#fff; border:none; border-radius:6px; cursor:pointer;">Close</button>
     </div>
     <script src="js/app.js?v=0.17.19"></script>
 </body>
