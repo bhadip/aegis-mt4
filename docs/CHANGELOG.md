@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.21] - 2026-11-30
+### Fixed
+- **Pill display**: Float symbol pill now shows full symbol name (ND100 not ND10) with min-width: 80px.
+- **Trade calculation**: Account Detail 'Trade' field now shows sum of all floating profits from open positions (fetched from /api/positions).
+- **Balance slider**: Modal now appears when clicking 'Balance'. Slider adjusts Balance simulation; Equity/Free Margin/Margin Level update live with color coding.
+- **Risk Score removed**: Redundant row removed from Account Detail (header shows current symbol's news risk).
+- **Target Profit Safe Cushion**: New input below Lot Size (default 10%). Per-symbol setting saved in gridSettings. Formula: narrows TP-BL range by cushion% (half from each side). Example: TP=100, BL=90, cushion=10% → New TP=99.5, New BL=90.5, profit range reduced by 10%.
+- EA version 0.17.21 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.20] - 2026-11-30
 ### Fixed
 - **Header left content restored**: Account info (version, symbol, status) now displays in header-left column alongside mode toggles in header-center.
