@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.15] - 2026-11-30
+### Fixed
+- **News Telegram cadence**: Removed the 5-min global override. Single scheduler now scans each instrument only when its OWN busy/quiet schedule elapses (ND100 120/240min, Gold 60/120min). No more 5/10-min spam.
+- **Settings revert before save**: loadGridTable no longer overwrites inputs when user has unsaved edits (dirty flag). Inputs only refresh on symbol change or after Save.
+- **EA version UNKNOWN**: cleanupLegacy now preserves version_*.json; EA also rewrites version file every state push (self-heals without recompile).
+- **News summary left**: The orange full-width bar was the alert-banner rendering news. News alerts no longer create banner entries; summary now lives only in header-right.
+- **Chart flicker/blank**: S/R + BL/TP + focus series rebuild ONLY on symbol/tf/account change (chartKey). Live 5s polls just update the last candle — no more 2s blank.
+- **Focus → news schedule**: focusTrade now switches currentNewsInst and reloads news config/detail for the position's symbol.
+- **Splitter empty space**: splitter max is now capped to details content height; chart redraws after move.
+- **Reset Zoom**: moved to top-LEFT so it no longer covers the price axis.
+- **Target Profit**: recalculated live on BL/TP/Lot input and drag.
+- EA version 0.17.15; cache-busted 0.17.15.
+
+# Changelog
+
 ## [0.17.14] - 2026-11-29
 ### Fixed
 - **EA version UNKNOWN**: Fixed cleanupLegacy() to preserve version_*.json files. Now shows actual EA version even without recompile.

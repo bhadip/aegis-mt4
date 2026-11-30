@@ -250,3 +250,6 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .header-left-col { flex: 1 !important; min-width: 300px !important; }
 .header-right-col { flex: 0 0 auto !important; min-width: 280px !important; text-align: right !important; border-left: 1px solid #1e293b !important; padding-left: 1rem !important; }
 #news-summary { font-size: 0.85rem !important; line-height: 1.4 !important; }
+
+.reset-zoom-btn-left { position: absolute; top: 10px; left: 10px; background: rgba(30,41,59,0.9); color:#e5e7eb; border:1px solid #475569; padding:0.4rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.85rem; z-index:10; }
+.reset-zoom-btn-left:hover { background:#475569; }

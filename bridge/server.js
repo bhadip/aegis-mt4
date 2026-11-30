@@ -21,7 +21,6 @@ const commandQueues = new Map();
 const suggestions = [];
 const alerts = [];
 let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
-let gridSettings = {};  // Per-symbol grid settings: {symbol: {gridMin, gridMax, lrWeeks, atrPct}}
 let newsConfig = { enabled: true, telegramAlert: true, presets: {
   '.ND-': { activeKeywords: ['Tech','AI','Earnings','FOMC','Powell','Semiconductor'], inactiveKeywords: ['Apple','Cloud','Microsoft','Nvidia','Software'], activeFeeds: ['https://www.cnbc.com/id/100003114/device/rss/rss.html','https://www.investing.com/rss/news.rss'], inactiveFeeds: ['https://feeds.a.dj.com/rss/RSSMarketsMain.xml'], busyMin: 120, quietMin: 240, customKeywords: [], customFeeds: [] },
   'XAUUSD': { activeKeywords: ['Inflation','Fed','Interest Rates','DXY','Treasury Yields','Safe Haven','CPI','NFP'], inactiveKeywords: ['BRICS','Central Bank','Dollar Index','Geopolitics','Gold ETF','Mining','Oil','Silver'], activeFeeds: ['https://www.forexlive.com/feed/','https://www.investing.com/rss/commodities.rss'], inactiveFeeds: [], busyMin: 60, quietMin: 120, customKeywords: [], customFeeds: [] }
@@ -29,14 +28,16 @@ let newsConfig = { enabled: true, telegramAlert: true, presets: {
 let accountConfig = { accounts: {} };
 let marginAlertState = {};
 let eaVersions = {};
-let riskScores = {};  // Current risk scores per symbol
-let riskScoreHistory = {};  // Historical risk scores: {symbol: [{score, timestamp}]}
+let riskScores = {};
+let riskScoreHistory = {};
 let gridConfigs = {};
+let gridSettings = {};
 
-try { const loaded = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8')); modeState = Object.assign(modeState, loaded); if(loaded.strategy) modeState.strategy = Object.assign(modeState.strategy, loaded.strategy); } catch(_){}
+try { const lm = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8')); if(lm.mode) modeState.mode = lm.mode; if(lm.strategy) modeState.strategy = Object.assign({}, modeState.strategy, lm.strategy); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
 try { marginAlertState = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'margin_alerts.json'),'utf8')); } catch(_){}
+try { gridSettings = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'grid-settings.json'),'utf8')); } catch(_){}
 try { const saved = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'alerts.json'),'utf8')); if(Array.isArray(saved)) alerts.push(...saved); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
 
@@ -46,11 +47,12 @@ function fileAgeIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); i
 function readJsonIn(subdir, name){ try { const p=path.join(EA_DIR,subdir,name); if(!fs.existsSync(p)) return null; return JSON.parse(fs.readFileSync(p,'utf8')); } catch(e){ return null; } }
 function atomicWriteIn(subdir, name, obj){ try { const tmp=path.join(EA_DIR,subdir,name+'.tmp'); fs.writeFileSync(tmp, JSON.stringify(obj)); fs.renameSync(tmp, path.join(EA_DIR,subdir,name)); } catch(e){ console.error('atomicWrite', e.message); } }
 
+// cleanupLegacy: NEVER delete version_/state_/candles_/positions_/orders_/distances_/lr_/grid_config_/risk_score_/strategy_/command_*
 function cleanupLegacy(){
+  const KEEP = /^(state_|candles_|positions_|orders_|distances_|lr_|grid_config_|risk_score_|strategy_|command_|candlereq_|version_)/;
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
-      // Keep version files, state files, candle files, and config files
-      if(!/^\d+_/.test(f) && !f.startsWith('command_') && !f.startsWith('candlereq_') && !f.startsWith('command_result_') && !f.startsWith('distances_') && !f.startsWith('lr_') && !f.startsWith('grid_config_') && !f.startsWith('risk_score_') && !f.startsWith('strategy_') && !f.startsWith('version_') && !f.startsWith('state_') && !f.startsWith('candles_') && !f.startsWith('positions_') && !f.startsWith('orders_')){
+      if(!KEEP.test(f) && !/^\d+_/.test(f)){
         try { fs.unlinkSync(path.join(EA_DIR,subdir,f)); } catch(e){}
       }
     }
@@ -71,7 +73,6 @@ function discoverAccounts(){
       if(m && fileAgeIn(subdir, f) < STALE_MS){
         const acct = m[1]; const friendly = FRIENDLY_NAMES[subdir] || (subdir.charAt(0).toUpperCase() + subdir.slice(1));
         if(!accountConfig.accounts[acct]){ accountConfig.accounts[acct] = { tradeable: true, engineRunning: false }; configChanged = true; }
-        // ALWAYS refresh name + instance from actual state-file location (fixes stale-name bug)
         if(accountConfig.accounts[acct].name !== friendly){ accountConfig.accounts[acct].name = friendly; configChanged = true; }
         if(accountConfig.accounts[acct].instance !== subdir){ accountConfig.accounts[acct].instance = subdir; configChanged = true; }
         out.set(acct, { connected: true, instance: subdir });
@@ -102,8 +103,9 @@ function pumpCommands(){
 }
 setInterval(pumpCommands, 500);
 
-const BULLISH_WORDS = ['beat','higher','growth','surge','rally','record','bullish','up','gain','soar','rise','positive','strong'];
-const BEARISH_WORDS = ['miss','lower','fall','drop','bearish','down','loss','plunge','slump','jitters','weak','negative','cut'];
+// ---- News Sentiment Engine ----
+const BULLISH_WORDS = ['beat','higher','growth','surge','rally','record','bullish','up','gain','soar','rise','positive','strong','rebound'];
+const BEARISH_WORDS = ['miss','lower','fall','drop','bearish','down','loss','plunge','slump','jitters','weak','negative','cut','selloff','hike','tariff'];
 function scoreHeadline(title, activeKw){
   let score = 0; const t = title.toLowerCase();
   for(const w of activeKw){ if(t.includes(w.toLowerCase())) score += 1; }
@@ -134,112 +136,88 @@ async function scanNews(instrument){
   let risk = 50 - (totalSent * 10); risk = Math.max(0, Math.min(100, risk));
   const avgSent = matchedCount ? (totalSent/matchedCount) : 0;
   const prev = riskScores[instrument] || {};
-  const stale = prev.score === risk && prev.headlineCount === matchedCount && (Date.now() - prev.lastScan) < 3600000;
+  const stale = prev.score === risk && prev.headlineCount === matchedCount;
   riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: Date.now(), stale };
-  // Store in history (keep last 28 days)
   if(!riskScoreHistory[instrument]) riskScoreHistory[instrument] = [];
   riskScoreHistory[instrument].push({ score: risk, timestamp: Date.now() });
-  const cutoff = Date.now() - (28 * 24 * 60 * 60 * 1000);
+  const cutoff = Date.now() - (28*24*60*60*1000);
   riskScoreHistory[instrument] = riskScoreHistory[instrument].filter(h => h.timestamp > cutoff);
   return riskScores[instrument];
 }
 function biasFromScore(s){ return s > 60 ? 'Bearish' : s < 40 ? 'Bullish' : 'Neutral'; }
+function biasEmoji(s){ return s > 60 ? '🔴' : s < 40 ? '🟢' : '🟡'; }
 function isBusy(){ const h = new Date().getUTCHours(); return h >= 13 && h <= 21; }
 function getSchedule(instrument){ const cfg = newsConfig.presets[instrument] || {}; return isBusy() ? (cfg.busyMin||60) : (cfg.quietMin||120); }
-async function runNewsScanLoop(){
+
+// Single scheduler: each instrument scans only when its OWN schedule elapsed. No 5-min global override.
+const lastScanAt = { '.ND-': 0, 'XAUUSD': 0 };
+async function newsSchedulerTick(){
   if(!newsConfig.enabled) return;
   for(const inst of ['.ND-','XAUUSD']){
-    const res = await scanNews(inst);
-    if(res && !res.stale){
-      const bias = biasFromScore(res.score);
-      const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias})\n📊 Scored: ${res.headlineCount} articles | Avg Sent: ${res.avgSent.toFixed(1)}\n\nHeadlines:\n` + res.headlines.map(h=>'• '+h.title).join('\n');
-      pushAlert({ type:'news', instrument:inst, message:msg, riskScore:res.score, bias });
-      if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
-        fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
+    const mins = getSchedule(inst);
+    if(Date.now() - lastScanAt[inst] >= mins*60000){
+      lastScanAt[inst] = Date.now();
+      const res = await scanNews(inst);
+      if(res){
+        const bias = biasFromScore(res.score);
+        if(!res.stale){
+          const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias})\n📊 Scored: ${res.headlineCount} articles | Avg Sent: ${res.avgSent.toFixed(1)}\n\nHeadlines:\n` + res.headlines.map(h=>'• '+h.title).join('\n');
+          if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
+            fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
+          }
+        } else {
+          const hrs = ((Date.now()-res.lastScan)/3600000).toFixed(1);
+          const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias}) - STALE\n⏳ Unchanged for ${hrs}h (no new matching articles)`;
+          if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
+            fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
+          }
+        }
       }
-    } else if(res && res.stale){
-      const bias = biasFromScore(res.score);  // FIXED: was hardcoded 'Bullish' for neutral
-      const hrs = ((Date.now()-res.lastScan)/3600000).toFixed(1);
-      const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias}) - STALE\n⏳ Unchanged for ${hrs}h (no new matching articles)`;
-      pushAlert({ type:'news', instrument:inst, message:msg, riskScore:res.score, bias, stale:true });
     }
   }
 }
-const scanTimers = {};
-function scheduleNews(instrument){
-  if(scanTimers[instrument]) clearTimeout(scanTimers[instrument]);
-  const mins = getSchedule(instrument);
-  scanTimers[instrument] = setTimeout(async ()=>{ await runNewsScanLoop(); scheduleNews(instrument); }, mins*60000);
-}
-setInterval(runNewsScanLoop, 5*60000);
-scheduleNews('.ND-'); scheduleNews('XAUUSD');
+setInterval(newsSchedulerTick, 30000); // check every 30s; actual scan gated by per-instrument schedule
+newsSchedulerTick();
 
-function calculateGrids(gridMin, gridMax, numGrids, symbol, equity, multiplier){
+// ---- Grid Distance (ALL settings per-symbol) ----
+function calculateGrids(gridMin, gridMax, numGrids, symbol){
   const min = gridMin || 60;
   const max = gridMax || 170;
   const n = Math.max(1, numGrids || 3);
-  
-  // Grid Min = Grid 1 distance at 0% risk
-  // Grid Max = Grid N distance at 100% risk
-  // At 100% risk: base_N * 1.5 = Grid Max, so base_N = Grid Max / 1.5
   const baseLast = max / 1.5;
-  const baseFirst = min;  // At 0% risk, base = final
+  const baseFirst = min;
   const step = n > 1 ? (baseLast - baseFirst) / (n - 1) : 0;
-  
-  // Get historical risk score range for this symbol (last 4 weeks)
-  let riskMin = 35, riskMax = 70;  // Default range
+  let riskMin = 35, riskMax = 70;
   if(riskScoreHistory[symbol] && riskScoreHistory[symbol].length > 0){
     const scores = riskScoreHistory[symbol].map(h => h.score);
-    riskMin = Math.min(...scores);
-    riskMax = Math.max(...scores);
-    if(riskMax - riskMin < 35){
-      const mid = (riskMin + riskMax) / 2;
-      riskMin = Math.max(0, mid - 17.5);
-      riskMax = Math.min(100, mid + 17.5);
-    }
+    riskMin = Math.min(...scores); riskMax = Math.max(...scores);
+    if(riskMax - riskMin < 35){ const mid=(riskMin+riskMax)/2; riskMin=Math.max(0,mid-17.5); riskMax=Math.min(100,mid+17.5); }
   }
-  
   const grids = [];
   for(let i=1; i<=n; i++){
     const base = baseFirst + (i-1)*step;
-    const minWithRisk = base * (1 + riskMin/200);
-    const maxWithRisk = base * (1 + riskMax/200);
-    const currentRisk = riskScores[symbol] ? riskScores[symbol].score : 50;
-    const currentWithRisk = base * (1 + currentRisk/200);
-    grids.push({ 
-      level: i, 
-      base: Math.round(base), 
-      min: Math.round(minWithRisk), 
-      max: Math.round(maxWithRisk), 
-      final: Math.round(currentWithRisk) 
-    });
+    grids.push({ level:i, base:Math.round(base), min:Math.round(base*(1+riskMin/200)), max:Math.round(base*(1+riskMax/200)), final:Math.round(base*(1+(riskScores[symbol]?riskScores[symbol].score:50)/200)) });
   }
   return grids;
 }
 function buildGridConfig(acct, symbol){
   const subdir = getInstanceForAccount(acct);
-  const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
-  
-  // ALL settings are per-symbol
-  const symSettings = gridSettings[symbol] || {};
-  const gridMin = symSettings.gridMin !== undefined ? symSettings.gridMin : 60;
-  const gridMax = symSettings.gridMax !== undefined ? symSettings.gridMax : 170;
-  const lrWeeks = symSettings.lrWeeks !== undefined ? symSettings.lrWeeks : 4;
-  const atrPct = symSettings.atrPct !== undefined ? symSettings.atrPct : 85;
-  const equityMultiplier = symSettings.equityMultiplier !== undefined ? symSettings.equityMultiplier : 2500;
-  const baseLot = symSettings.baseLot !== undefined ? symSettings.baseLot : 0.01;
-  
-  // Calculate number of grids from equity and multiplier (per-symbol)
+  const s = gridSettings[symbol] || {};
+  const gridMin = s.gridMin !== undefined ? s.gridMin : modeState.strategy.gridMin;
+  const gridMax = s.gridMax !== undefined ? s.gridMax : modeState.strategy.gridMax;
+  const lrWeeks = s.lrWeeks !== undefined ? s.lrWeeks : modeState.strategy.lrWeeks;
+  const atrPct = s.atrPct !== undefined ? s.atrPct : modeState.strategy.atrPct;
+  const equityMultiplier = s.equityMultiplier !== undefined ? s.equityMultiplier : modeState.strategy.equityMultiplier;
+  const baseLot = s.baseLot !== undefined ? s.baseLot : modeState.strategy.baseLot;
   const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
   const equity = st ? st.equity : 3000;
   const cappedLot = Math.floor(equity / equityMultiplier) * 0.01;
   const maxPositions = Math.max(1, Math.floor(cappedLot / baseLot));
   const numGrids = Math.max(1, maxPositions - 1);
-  
-  const grids = calculateGrids(gridMin, gridMax, numGrids, symbol, equity, equityMultiplier);
-  const result = { symbol, riskScore:rs, grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot };
+  const grids = calculateGrids(gridMin, gridMax, numGrids, symbol);
+  const result = { symbol, riskScore:(riskScores[symbol]?riskScores[symbol].score:50), grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot };
   gridConfigs[acct+'_'+symbol] = result;
-  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', { accountId:acct, symbol, riskScore:rs, grids, numGrids, maxPositions, gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot });
+  if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', result);
   return result;
 }
 function updateGridConfigs(){
@@ -247,14 +225,16 @@ function updateGridConfigs(){
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
     const syms = symbolsFor(acct);
-    for(const sym of syms){ buildGridConfig(acct, sym); }
-    if(syms.length === 0) buildGridConfig(acct, '.ND-');
+    if(syms.length) for(const sym of syms) buildGridConfig(acct, sym);
+    else buildGridConfig(acct, '.ND-');
   }
 }
 setInterval(updateGridConfigs, 10000);
 
-function pushAlert(a){ a.id = Date.now().toString()+Math.random().toString(36).slice(2,6); a.ts = Date.now(); a.status='PENDING'; alerts.unshift(a); if(alerts.length>50) alerts.pop(); saveJson('alerts.json', alerts.slice(0,50)); }
+// ---- Alerts (non-news only) ----
+function pushAlert(a){ if(a.type==='news') return; a.id = Date.now().toString()+Math.random().toString(36).slice(2,6); a.ts = Date.now(); a.status='PENDING'; alerts.unshift(a); if(alerts.length>50) alerts.pop(); saveJson('alerts.json', alerts.slice(0,50)); }
 
+// ---- Margin Alerts ----
 function checkMarginAlerts(){
   if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
   const accounts = discoverAccounts();
@@ -273,6 +253,7 @@ function checkMarginAlerts(){
 setInterval(checkMarginAlerts, 60000);
 function sendTelegram(text){ if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text})}).catch(e=>console.error('TG',e.message)); }
 
+// ---- APIs ----
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: VERSION }));
 app.get('/api/ea-versions', (req, res) => {
   for(const subdir of getSubdirs()){ for(const f of listFilesIn(subdir)){ const m = f.match(/^version_(\d+)\.json$/); if(m){ const v = readJsonIn(subdir, f); if(v && v.version) eaVersions[m[1]] = v.version; } } }
@@ -299,57 +280,36 @@ app.post('/api/news/config', (req, res) => {
   if(inc.enabled !== undefined) newsConfig.enabled = inc.enabled;
   if(inc.telegramAlert !== undefined) newsConfig.telegramAlert = inc.telegramAlert;
   if(inc.presets){ for(const [inst, p] of Object.entries(inc.presets)){ newsConfig.presets[inst] = Object.assign({}, newsConfig.presets[inst]||{}, p); } }
-  saveJson('news.json', newsConfig); scheduleNews('.ND-'); scheduleNews('XAUUSD'); res.json(newsConfig);
+  saveJson('news.json', newsConfig); res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
-app.get('/api/grid-config', (req, res) => { 
-  const {accountId, symbol}=req.query; 
+app.get('/api/grid-config', (req, res) => {
+  const {accountId, symbol}=req.query;
   if(!accountId) return res.json(Object.values(gridConfigs));
   const sym = symbol || (symbolsFor(accountId)[0]) || '.ND-';
-  const key = accountId+'_'+sym;
-  res.json(gridConfigs[key] || buildGridConfig(accountId, sym)); 
+  res.json(gridConfigs[accountId+'_'+sym] || buildGridConfig(accountId, sym));
 });
 app.post('/api/grid-settings', (req, res) => {
-  const {symbol, gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot} = req.body;
-  if(!symbol) return res.status(400).json({error: 'symbol required'});
-  // ALL settings are per-symbol
+  const {symbol} = req.body; if(!symbol) return res.status(400).json({error:'symbol required'});
   if(!gridSettings[symbol]) gridSettings[symbol] = {};
-  if(gridMin !== undefined) gridSettings[symbol].gridMin = gridMin;
-  if(gridMax !== undefined) gridSettings[symbol].gridMax = gridMax;
-  if(lrWeeks !== undefined) gridSettings[symbol].lrWeeks = lrWeeks;
-  if(atrPct !== undefined) gridSettings[symbol].atrPct = atrPct;
-  if(equityMultiplier !== undefined) gridSettings[symbol].equityMultiplier = equityMultiplier;
-  if(baseLot !== undefined) gridSettings[symbol].baseLot = baseLot;
+  ['gridMin','gridMax','lrWeeks','atrPct','equityMultiplier','baseLot'].forEach(k => { if(req.body[k] !== undefined) gridSettings[symbol][k] = req.body[k]; });
   saveJson('grid-settings.json', gridSettings);
-  // Rebuild grid configs for all accounts with this symbol
   const accounts = discoverAccounts();
-  for(const [acct, info] of accounts){
-    if(info.connected){
-      const syms = symbolsFor(acct);
-      if(syms.includes(symbol)){
-        buildGridConfig(acct, symbol);
-      }
-    }
-  }
-  res.json({success: true, gridSettings});
+  for(const [acct, info] of accounts){ if(info.connected && symbolsFor(acct).includes(symbol)) buildGridConfig(acct, symbol); }
+  res.json({success:true, gridSettings});
 });
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
-async function scanInstrument(instrument){
-  const cfg=newsConfig.presets[instrument]; const feeds=(cfg&&cfg.activeFeeds)||[]; const items=[];
-  for(const url of feeds){ const its=await fetchRSS(url); for(const it of its){ const res=scoreHeadline(it.title,(cfg&&cfg.activeKeywords)||[]); if(res.matched) items.push(it); } }
-  return { instrument, status: items.length?'ok':(feeds.length?'offline':'no_feeds'), items };
-}
-app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.json({enabled:false,scans:[]}); const [a,b]=await Promise.all([scanInstrument('.ND-'),scanInstrument('XAUUSD')]); res.json({enabled:true,scans:[a,b],riskScores}); });
+app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.json({enabled:false,scans:[],riskScores}); res.json({enabled:true, riskScores}); });
 
-function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ const kb={inline_keyboard:[[{text:'✅ Execute',callback_data:'EXEC:'+s.id},{text:'✋ Dismiss',callback_data:'LEAVE:'+s.id}]]}; fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:'🚨 Aegis suggestion ['+instrument+']\n'+text,reply_markup:kb})}).catch(()=>{}); } return s; }
+function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); return s; }
 app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.status==='PENDING')||null));
-app.post('/api/suggestion/:id/execute', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); const acct=req.body.accountId||'502563413'; const subdir=getInstanceForAccount(acct); const cfg=accountConfig.accounts[acct]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'Account is monitoring-only or not found'}); const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd,suggestion:s}); });
-app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed',suggestion:s}); });
+app.post('/api/suggestion/:id/execute', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); const acct=req.body.accountId||'502563413'; const subdir=getInstanceForAccount(acct); const cfg=accountConfig.accounts[acct]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'monitoring-only'}); const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd}); });
+app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed'}); });
 app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; const acct=accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(!subdir) return res.json(null); res.json(readJsonIn(subdir, 'command_result_'+acct+'.json')); });
 
 app.get('/api/commands', (req,res)=>{ const {accountId,lastId}=req.query; if(!accountId) return res.status(400).json({error:'accountId required'}); const q=commandQueues.get(accountId)||[]; res.json(q.find(c=>c.id>(lastId||'0'))||{}); });
-app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'}); const subdir=getInstanceForAccount(accountId); const cfg=accountConfig.accounts[accountId]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'Account is monitoring-only or not found'}); const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command}); });
+app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'}); const subdir=getInstanceForAccount(accountId); const cfg=accountConfig.accounts[accountId]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'monitoring-only'}); const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command}); });
 
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId='502563413'}=req.query; const subdir=getInstanceForAccount(accountId);
@@ -357,7 +317,6 @@ app.get('/api/candles', (req,res)=>{
   const fname='candles_'+accountId+'_'+symbol+'_'+tf+'.json'; const data=readJsonIn(subdir, fname);
   let candles=null; if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
   const age=fileAgeIn(subdir,fname);
-  console.log('[CANDLES]', accountId, symbol, tf, 'count='+(candles?candles.length:0), 'age='+age+'ms');
   if(candles&&candles.length) return res.json({symbol,tf,source:age<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
   if(!fs.existsSync(path.join(EA_DIR,subdir,'candlereq_'+accountId+'.json'))) atomicWriteIn(subdir,'candlereq_'+accountId+'.json',{symbol,tf,count:500,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',serverOffset:serverOffset(accountId),candles:[]});
@@ -367,8 +326,8 @@ app.get('/api/positions', (req,res)=>{ const {accountId='502563413'}=req.query; 
 app.get('/api/orders', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('orders_',accountId)); });
 app.get('/api/distances', (req,res)=>{ const {accountId='502563413'}=req.query; res.json(mergeFiles('distances_',accountId)); });
 
-app.get('/api/alerts', (req,res)=>{ res.json(alerts.filter(a=>a.status==='PENDING').slice(0,10)); });
-app.post('/api/alert/:id/execute', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='EXECUTED'; if(a.type !== 'news'){ const acct=a.accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(subdir){ const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:a.instrument||'.ND-',type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:a.tp||0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); } } res.json({status:'executed',alert:a}); });
+app.get('/api/alerts', (req,res)=>{ res.json(alerts.filter(a=>a.status==='PENDING' && a.type!=='news').slice(0,10)); });
+app.post('/api/alert/:id/execute', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='EXECUTED'; res.json({status:'executed',alert:a}); });
 app.post('/api/alert/:id/dismiss', (req,res)=>{ const a=alerts.find(x=>x.id===req.params.id); if(!a) return res.status(404).json({error:'not found'}); a.status='DISMISSED'; res.json({status:'dismissed',alert:a}); });
 
 app.get('/api/gates', (req,res)=>{
@@ -381,12 +340,8 @@ app.get('/api/gates', (req,res)=>{
   res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:(riskScores['.ND-']?riskScores['.ND-'].score:50),positionCount:positions.length,orderCount:orders.length,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
-app.post('/api/suggestion/demo', (req,res)=> res.json(makeSuggestion(req.body.text||'Demo suggestion', req.body.instrument||'.ND-')));
 app.use(express.static(path.join(__dirname,'..','web')));
-
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
 wss.on('connection',()=>console.log('WS client connected'));
-
-if(process.env.TELEGRAM_BOT_TOKEN){ let offset=0; (async function poll(){ while(true){ try{ const r=await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates?offset=${offset}&timeout=30`); const j=await r.json(); for(const u of (j.result||[])){ offset=u.update_id+1; const cb=u.callback_query; if(!cb)continue; const [act,id]=(cb.data||'').split(':'); if(act==='EXEC'){ const cmd={id:(Date.now()+1).toString(),accountId:'502563413',action:'OPEN',symbol:'.ND-',type:'BUY',lots:0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(cmd.accountId)||[]; q.push(cmd); commandQueues.set(cmd.accountId,q); pumpCommands(); } await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({callback_query_id:cb.id,text:act==='EXEC'?'Queued to MT4':'Dismissed'})}).catch(()=>{}); } } catch(e){ await new Promise(r=>setTimeout(r,5000)); } } })(); }
 server.listen(PORT,()=>console.log(`Aegis MT4 Bridge v${VERSION} on :${PORT}`));
