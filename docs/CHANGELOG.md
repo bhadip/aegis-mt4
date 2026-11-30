@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.20] - 2026-11-30
+### Fixed
+- **Header left content restored**: Account info (version, symbol, status) now displays in header-left column alongside mode toggles in header-center.
+- **Button states fixed**: '↻ Setup' button is always enabled (resets BL/TP to suggested values). 'Order+Monitor' is greyed/disabled only when account is monitoring-only.
+- **Max Entry formula corrected**: Now `ATL + (Max%ofLR × LR)` instead of `ATH - (ATR% × LR)`. For LONG-only strategy, max entry is above All-Time Low within the configured percentage of Lookback Range.
+- EA version 0.17.20 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.19] - 2026-11-30
 ### Fixed
 - **ROOT CAUSE of blank chart / empty pill / 0.00 BL-TP / stale 2500 multiplier (v0.17.18 regression)**: v0.17.17 moved Symbol+Timeframe into the float pill and removed the sidebar selects, but app.js still read `$('symbol-select').value`/`$('tf-select').value` unguarded in loadCandles/loadGridTable/placeOrder/saveGrid, and loadSymbols bailed with `if(!select)return`. Those throws were swallowed by defensive init, so nothing drew. Added `getSymbol()`/`getTF()` helpers (float pill first, sidebar fallback, last-known fallback) and made loadSymbols populate the pill even when the sidebar select is absent.
