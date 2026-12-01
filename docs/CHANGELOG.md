@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.30] - 2026-11-30
+### Fixed
+- **Unified slider numbers**: Each slider now has ONE number (the precise input field). Slider and input stay in sync. No duplicate display.
+- **Simulator layout**: All 3 sliders (balance + symbols) aligned in one row with consistent height. Simulator overlay top-left aligns with chart top-left.
+- **Removed redundant price label**: The precise input IS the display. No separate label below slider.
+- EA version unchanged (0.17.23).
+
+# Changelog
+
 ## [0.17.29] - 2026-11-30
 ### Fixed
 - **Slider shaking (final fix)**: Price label updates now also debounced via RAF with per-symbol tracking. Slider move → label updates once per frame, not on every input event.
