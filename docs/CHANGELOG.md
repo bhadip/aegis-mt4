@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.31] - 2026-11-30
+### Fixed
+- **Simulator anchored to chart**: JS positions overlay at chart top-right, height = chart height, rounded corners restored. Re-anchors on window resize.
+- **Same-row numbers**: Balance + symbol columns now identical structure (header / slider / number) so the 3 number fields align on one row.
+- **Balance slider sync**: Dragging balance slider updates its text field live (comma-formatted signed value).
+- **Comma formatting everywhere**: All simulator numbers use thousands separators + 2 decimals; inputs are text fields that parse commas.
+- EA version unchanged (0.17.23).
+
+# Changelog
+
 ## [0.17.30] - 2026-11-30
 ### Fixed
 - **Unified slider numbers**: Each slider now has ONE number (the precise input field). Slider and input stay in sync. No duplicate display.

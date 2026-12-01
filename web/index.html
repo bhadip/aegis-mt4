@@ -139,17 +139,16 @@
     </div>
   </section>
 </main>
-<div id="simulator-overlay" style="display:none;position:fixed;top:70px;left:260px;z-index:100;background:#0f172a;border:1px solid #ef4444;border-radius:0 0 12px 12px;padding:1rem;box-shadow:0 8px 24px rgba(0,0,0,0.6);min-width:340px;">
+<div id="simulator-overlay" style="display:none;position:fixed;z-index:100;background:#0f172a;border:1px solid #ef4444;border-radius:12px;padding:1rem;box-shadow:0 8px 24px rgba(0,0,0,0.6);width:360px;">
   <div class="sim-head">
     <div class="sim-btns"><button id="sim-close" class="sim-x" title="Close">✕</button><button id="sim-reset" class="sim-r" title="Reset">↻</button></div>
     <span id="sim-status" style="color:#ef4444;font-weight:700;font-size:0.85rem;">SIMULATED</span>
   </div>
   <div class="sim-body-unified">
     <div class="sim-col">
-      <div class="sim-cap">Topup</div>
+      <div class="sim-cap-sym">Balance ±$</div>
       <input type="range" id="balance-slider" class="vslider" min="-1000" max="1000" value="0" step="10">
-      <div class="sim-cap">Withdraw</div>
-      <input type="number" id="sim-balance-input" class="sim-precise-input" step="0.01" placeholder="Adj $">
+      <input type="text" id="sim-balance-input" class="sim-precise-input" placeholder="0.00">
     </div>
     <div id="sim-sliders" class="sim-symbols-col-unified"></div>
   </div>

@@ -315,3 +315,13 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .sim-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 70px; }
 .sim-symbols-col-unified { flex: 1; display: flex; flex-direction: row; gap: 1rem; align-items: stretch; }
 .sim-sym-unified { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 80px; flex: 1; }
+
+#simulator-overlay { display:flex; flex-direction:column; }
+.sim-body-unified { flex:1; display:flex; gap:1rem; align-items:stretch; min-height:0; }
+.sim-col, .sim-sym-unified { flex:1; display:flex; flex-direction:column; align-items:center; gap:0.4rem; min-width:0; }
+.sim-symbols-col-unified { flex:2; display:flex; flex-direction:row; gap:1rem; align-items:stretch; min-height:0; }
+.sim-cap-sym { font-size:0.85rem; color:#e5e7eb; font-weight:600; }
+.vslider { flex:1; min-height:60px; width:32px; writing-mode:vertical-lr; direction:rtl; -webkit-appearance:slider-vertical; appearance:slider-vertical; accent-color:#3b82f6; }
+.sym-slider.vslider { accent-color:#10b981; }
+.sim-precise-input { background:#1e293b; color:#e5e7eb; border:1px solid #475569; border-radius:6px; padding:6px 8px; font-size:0.9rem; text-align:center; width:100%; box-sizing:border-box; font-family:monospace; }
+.sim-precise-input:focus { border-color:#3b82f6; outline:none; }
