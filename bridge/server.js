@@ -405,6 +405,20 @@ app.post('/api/events/refresh',async(req,res)=>{try{fs.unlinkSync(EVENTS_CACHE)}
 async function eventAlertTick(){await refreshEventsCache();if(!newsConfig.telegramAlert||!process.env.TELEGRAM_BOT_TOKEN||!process.env.TELEGRAM_CHAT_ID)return;const g=newsConfig.global||{};const alertMins=g.event_telegram_alert_mins||15;const ledger=readJsonSafe(EVENTS_LEDGER,{pre:[],release:[]});let changed=false;const now=Date.now();for(const e of getEvents()){const t=Date.parse(e.date);if(isNaN(t))continue;const key=t+'|'+e.title;const dm=(t-now)/60000;if(dm>0&&dm<=alertMins&&!ledger.pre.includes(key)){sendTelegram('\u26a0\ufe0f '+Math.round(dm)+' mins to '+e.title+' (F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous)+')');ledger.pre.push(key);changed=true}if(dm<=0&&dm>=-30&&e.actual!=null&&!ledger.release.includes(key)){sendTelegram(eventEmoji(e)+' '+e.title+' released: A:'+fmtNumRaw(e.actual)+' F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous));ledger.release.push(key);changed=true}}if(changed)try{fs.writeFileSync(EVENTS_LEDGER,JSON.stringify(ledger))}catch(e){}}
 setInterval(eventAlertTick,60000);eventAlertTick();
 
+
+function sendTelegramWithButtons(text, buttons) {
+  if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
+  const payload = {
+    chat_id: process.env.TELEGRAM_CHAT_ID,
+    text: text,
+    reply_markup: { inline_keyboard: [buttons] }
+  };
+  fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).catch(e => console.error('[TELEGRAM] send error:', e.message));
+}
 // ===== Suggestion Engine (v0.18.0) =====
 const SUGGESTIONS = [];
 const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
@@ -606,7 +620,10 @@ app.post('/api/suggestions/trigger', async (req, res) => {
         reason: 'DRY-RUN TEST - verify banner + Telegram pipeline', ts: Date.now(), status: 'PENDING' };
       SUGGESTIONS.unshift(s);
       if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
-        sendTelegram('🎯 Suggestion: ' + sym + ' [' + acct + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\nNearest Pos: n/a (dry-run)\n' + s.reason);
+        sendTelegramWithButtons('🎯 Suggestion: ' + (symbol||sym) + ' [' + (accountId||acct) + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\n' + (nearestInfo||'Nearest Pos: n/a (dry-run)') + '\n' + (suggestion||s).reason, [
+      { text: '✅ Execute', callback_data: 'exec_' + (suggestion||s).id },
+      { text: '✋ Dismiss', callback_data: 'dismiss_' + (suggestion||s).id }
+    ]);
       }
       made = s; break;
     }
@@ -615,6 +632,71 @@ app.post('/api/suggestions/trigger', async (req, res) => {
   }
   res.json({ triggered: true, force: !!force, pending: pending.length, suggestions: pending });
 });
+
+app.post('/api/suggestions/clear', (req, res) => {
+  SUGGESTIONS.forEach(s => s.status = 'DISMISSED');
+  res.json({ cleared: true });
+});
+
+// ===== Telegram Button Handler (polling) =====
+let telegramUpdateOffset = 0;
+async function pollTelegramUpdates() {
+  if (!process.env.TELEGRAM_BOT_TOKEN) return;
+  try {
+    const url = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates?offset=${telegramUpdateOffset}&allowed_updates=["callback_query"]`;
+    const r = await fetch(url);
+    const data = await r.json();
+    if (data.ok && data.result.length > 0) {
+      for (const update of data.result) {
+        if (update.callback_query) {
+          const cb = update.callback_query;
+          const callbackData = cb.data;
+          console.log('[TELEGRAM] callback:', callbackData);
+          
+          if (callbackData.startsWith('exec_')) {
+            const suggId = callbackData.slice(5);
+            const s = SUGGESTIONS.find(x => x.id === suggId);
+            if (s) {
+              const subdir = getInstanceForAccount(s.accountId);
+              const cfg = accountConfig.accounts[s.accountId] || {};
+              if (!subdir || cfg.tradeable === false) {
+                sendTelegram('❌ Account ' + s.accountId + ' is monitoring-only.');
+              } else {
+                const cmd = {
+                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN',
+                  symbol: s.symbol, type: 'BUY', lots: s.lots, sl: s.sl, tp: s.tp,
+                  status: 'PENDING', createdAt: Date.now()
+                };
+                const q = commandQueues.get(s.accountId) || [];
+                q.push(cmd);
+                commandQueues.set(s.accountId, q);
+                pumpCommands();
+                s.status = 'EXECUTED';
+                sendTelegram('✅ Executed: ' + s.symbol + ' BL:' + s.bl.toFixed(2) + ' TP:' + s.tp.toFixed(2));
+              }
+            }
+          } else if (callbackData.startsWith('dismiss_')) {
+            const suggId = callbackData.slice(8);
+            const s = SUGGESTIONS.find(x => x.id === suggId);
+            if (s) {
+              s.status = 'DISMISSED';
+              sendTelegram('✋ Dismissed: ' + s.symbol + ' [' + s.accountId + ']');
+            }
+          }
+          fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ callback_query_id: cb.id })
+          });
+        }
+        telegramUpdateOffset = update.update_id + 1;
+      }
+    }
+  } catch (e) {
+    console.error('[TELEGRAM] poll error:', e.message);
+  }
+}
+setInterval(pollTelegramUpdates, 3000);
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
