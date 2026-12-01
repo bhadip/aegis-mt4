@@ -188,6 +188,13 @@ window.dismissSuggestion=function(){
   fetch('/api/suggestions/'+currentSuggestion.id+'/dismiss',{method:'POST'})
     .then(()=>{const b=$('suggestion-banner');if(b)b.hidden=true;currentSuggestion=null;});
 };
+function triggerForceTest(){
+  fetch('/api/suggestions/trigger?force=1',{method:'POST'}).then(r=>r.json()).then(d=>{
+    alert('Dry-run triggered! Pending: '+d.pending);
+    pollSuggestions();
+  }).catch(e=>alert('Error: '+e.message));
+}
+window.triggerForceTest=triggerForceTest;
 setInterval(pollSuggestions,10000);
 pollSuggestions();
 

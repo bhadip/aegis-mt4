@@ -431,18 +431,39 @@ function computeH1Bias(candlesH1) {
   return { bullish: emaBullish && structureBullish, ema50, lastClose };
 }
 
-function detectM15Trigger(candlesM15, srLevels) {
-  if (!candlesM15 || candlesM15.length < 5) return null;
+function getPriorDayLevels(c){
+  if(!c||!c.length) return null;
+  const now=new Date();
+  const ts=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())/1000;
+  const ys=ts-86400;
+  let H=-Infinity,L=Infinity,C=null,f=false;
+  for(let i=c.length-1;i>=0;i--){
+    const t=c[i].time;
+    if(t<ts&&t>=ys){ if(c[i].high>H)H=c[i].high; if(c[i].low<L)L=c[i].low; C=c[i].close; f=true; }
+    else if(t<ys) break;
+  }
+  if(!f||H===-Infinity) return null;
+  return {H,L,C};
+}
+function pivots(H,L,C){ const P=(H+L+C)/3; return {P,S1:2*P-H,S2:P-(H-L)}; }
+function detectM15Trigger(candlesM15) {
+  if (!candlesM15 || candlesM15.length < 20) return null;
+  let sweepLevel = null;
+  const prior = getPriorDayLevels(candlesM15);
+  if (prior) { sweepLevel = pivots(prior.H, prior.L, prior.C).S1; }
+  if (sweepLevel == null || !isFinite(sweepLevel)) {
+    const win = candlesM15.slice(-30, -1);
+    let lo = Infinity; for (const c of win) if (c.low < lo) lo = c.low;
+    sweepLevel = lo;
+  }
+  if (!sweepLevel || !isFinite(sweepLevel)) return null;
   const last = candlesM15[candlesM15.length - 1];
-  const prev = candlesM15[candlesM15.length - 2];
-  // Liquidity sweep: wick below S1/S2 then close above
-  const s1 = srLevels.find(l => l.label === 'S1');
-  const s2 = srLevels.find(l => l.label === 'S2');
-  const sweepLevel = s2 ? s2.price : (s1 ? s1.price : null);
-  if (!sweepLevel) return null;
-  const swept = prev.low < sweepLevel && prev.close > sweepLevel;
-  const bullishClose = last.close > last.open;
-  return swept && bullishClose ? { triggered: true, level: sweepLevel } : null;
+  const recent = candlesM15.slice(-3);
+  const swept = recent.some(c => c.low < sweepLevel);
+  const reclaimed = last.close > sweepLevel;
+  const bullish = last.close > last.open;
+  if (swept && reclaimed && bullish) return { triggered: true, level: sweepLevel };
+  return null;
 }
 
 function checkGates(accountId, symbol, bias, trigger) {
@@ -561,10 +582,38 @@ app.post('/api/suggestions/:id/dismiss', (req, res) => {
 });
 
 app.post('/api/suggestions/trigger', async (req, res) => {
-  console.log('[MANUAL TRIGGER] Forcing suggestion tick...');
+  const force = (req.query && req.query.force==='1') || (req.body && req.body.force);
+  console.log('[MANUAL TRIGGER] tick force=', !!force);
   await suggestionTick();
-  const pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
-  res.json({ triggered: true, pending: pending.length, suggestions: pending });
+  let pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
+  if (force && pending.length === 0) {
+    const accounts = discoverAccounts();
+    let made = null;
+    for (const [acct, info] of accounts) {
+      if (!info.connected) continue;
+      const cfg = accountConfig.accounts[acct] || {};
+      if (cfg.tradeable === false) continue;
+      const syms = symbolsFor(acct);
+      if (!syms.length) continue;
+      const sym = syms[0];
+      const subdir = getInstanceForAccount(acct);
+      const m15 = readJsonIn(subdir, 'candles_' + acct + '_' + sym + '_M15.json');
+      const price = (m15 && m15.length) ? m15[m15.length - 1].close : 0;
+      const bl = price ? price * 0.99 : 0;
+      const tp = price ? price * 1.02 : 0;
+      const id = Date.now().toString() + 't' + Math.random().toString(36).slice(2, 5);
+      const s = { id, accountId: acct, symbol: sym, type: 'BUY', lots: 0.01, bl, tp, sl: 0,
+        reason: 'DRY-RUN TEST - verify banner + Telegram pipeline', ts: Date.now(), status: 'PENDING' };
+      SUGGESTIONS.unshift(s);
+      if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
+        sendTelegram('🎯 Suggestion: ' + sym + ' [' + acct + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\nNearest Pos: n/a (dry-run)\n' + s.reason);
+      }
+      made = s; break;
+    }
+    pending = SUGGESTIONS.filter(x => x.status === 'PENDING');
+    console.log('[SUGGESTION] DRY-RUN sample', made ? made.symbol + ' ' + made.accountId : 'none');
+  }
+  res.json({ triggered: true, force: !!force, pending: pending.length, suggestions: pending });
 });
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
