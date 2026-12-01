@@ -216,7 +216,7 @@ function buildGridConfig(acct, symbol){
   const atrPct = s.atrPct !== undefined ? s.atrPct : modeState.strategy.atrPct;
   const equityMultiplier = s.equityMultiplier !== undefined ? s.equityMultiplier : modeState.strategy.equityMultiplier;
   const baseLot = s.baseLot !== undefined ? s.baseLot : modeState.strategy.baseLot;
-  const safeCushion = s.safeCushion !== undefined ? s.safeCushion : 10;
+  const safeCushion = s.safeCushion !== undefined ? s.safeCushion : 0;
   const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
   const equity = st ? st.equity : 3000;
   const cappedLot = Math.floor(equity / equityMultiplier) * 0.01;
