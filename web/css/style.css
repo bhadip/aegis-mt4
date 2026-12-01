@@ -325,3 +325,8 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .sym-slider.vslider { accent-color:#10b981; }
 .sim-precise-input { background:#1e293b; color:#e5e7eb; border:1px solid #475569; border-radius:6px; padding:6px 8px; font-size:0.9rem; text-align:center; width:100%; box-sizing:border-box; font-family:monospace; }
 .sim-precise-input:focus { border-color:#3b82f6; outline:none; }
+
+.pos-tbl { table-layout: fixed; width: 100%; }
+.pos-tbl th,.pos-tbl td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sim-changed { background:#f59e0b !important; color:#0f172a !important; font-weight:700 !important; border-radius:3px; }
+.sim-col, .sim-sym-unified { height:100%; }
