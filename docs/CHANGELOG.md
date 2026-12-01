@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.28] - 2026-11-30
+### Fixed
+- **Slider shaking**: Table re-render now debounced via requestAnimationFrame. Only one render per frame, no more visual jitter when moving sliders.
+- **Cushion per-symbol**: `applySymbolChange()` now waits for `loadGridTable()` to complete before calling `applyCushionAndSync()`. Each symbol's cushion value is loaded and applied correctly.
+- **Slider scale**: Changed from fixed ±500 to ±30% of current price. Example: Gold at $3000 → slider range $2100 to $3900.
+- EA version unchanged (0.17.23).
+
+# Changelog
+
 ## [0.17.27] - 2026-11-30
 ### Fixed
 - **Drag smoothness**: Now updates chart line position immediately on pointermove (cheap), defers input field update to RAF. Feels native.
