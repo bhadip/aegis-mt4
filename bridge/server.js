@@ -223,7 +223,7 @@ function buildGridConfig(acct, symbol){
   const maxPositions = Math.max(1, Math.floor(cappedLot / baseLot));
   const numGrids = Math.max(1, maxPositions - 1);
   const grids = calculateGrids(gridMin, gridMax, numGrids, symbol);
-  const result = { symbol, riskScore:(riskScores[symbol]?riskScores[symbol].score:50), grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot };
+  const result = { symbol, riskScore:(riskScores[symbol]?riskScores[symbol].score:50), grids, numGrids, maxPositions, cappedLot: cappedLot.toFixed(2), gridMin, gridMax, lrWeeks, atrPct, equityMultiplier, baseLot , safeCushion };
   gridConfigs[acct+'_'+symbol] = result;
   if(subdir) atomicWriteIn(subdir, 'grid_config_'+acct+'_'+symbol+'.json', result);
   return result;
@@ -301,6 +301,7 @@ app.post('/api/grid-settings', (req, res) => {
   const {symbol} = req.body; if(!symbol) return res.status(400).json({error:'symbol required'});
   if(!gridSettings[symbol]) gridSettings[symbol] = {};
   ['gridMin','gridMax','lrWeeks','atrPct','equityMultiplier','baseLot','safeCushion'].forEach(k => { if(req.body[k] !== undefined) gridSettings[symbol][k] = req.body[k]; });
+  saveJson('grid-settings.json', gridSettings);
   saveJson('grid-settings.json', gridSettings);
   const accounts = discoverAccounts();
   for(const [acct, info] of accounts){ if(info.connected && symbolsFor(acct).includes(symbol)) buildGridConfig(acct, symbol); }
