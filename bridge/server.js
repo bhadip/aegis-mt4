@@ -150,41 +150,55 @@ function isBusy(){ const h = new Date().getUTCHours(); return h >= 13 && h <= 21
 function getSchedule(instrument){ const cfg = newsConfig.presets[instrument] || {}; return isBusy() ? (cfg.busyMin||60) : (cfg.quietMin||120); }
 
 // Single scheduler: each instrument scans only when its OWN schedule elapsed. No 5-min global override.
-const lastScanAt = { '.ND-': 0, 'XAUUSD': 0 };
-const lastScheduleChange = { '.ND-': Date.now(), 'XAUUSD': Date.now() };
-const MIN_COOLDOWN = 5 * 60 * 1000; // 5 min minimum between scans
-async function newsSchedulerTick(){
-  if(!newsConfig.enabled) return;
-  for(const inst of ['.ND-','XAUUSD']){
+// ===== Absolute-Time News Scheduler (v0.18.3) =====
+const NEWS_SCHEDULE_FILE = path.join(DATA_DIR, 'news_schedule.json');
+function readNewsSchedule() {
+  try { return JSON.parse(fs.readFileSync(NEWS_SCHEDULE_FILE, 'utf8')); }
+  catch(e) { return { '.ND-': 0, 'XAUUSD': 0 }; }
+}
+function writeNewsSchedule(sched) {
+  try { fs.writeFileSync(NEWS_SCHEDULE_FILE, JSON.stringify(sched)); } catch(e) {}
+}
+let newsSchedule = readNewsSchedule();
+// Initialize future times if 0 (first run or after reset)
+const now = Date.now();
+for (const inst of ['.ND-', 'XAUUSD']) {
+  if (newsSchedule[inst] === 0 || newsSchedule[inst] < now) {
     const mins = getSchedule(inst);
-    const elapsed = Date.now() - lastScanAt[inst];
-    const cooldown = Math.max(mins * 60000, MIN_COOLDOWN);
-    // Reset timer if schedule changed (busy/quiet transition)
-    if(Date.now() - lastScheduleChange[inst] < 60000 && elapsed < cooldown){
-      lastScanAt[inst] = Date.now() - cooldown; // force wait for new schedule
-    }
-    if(elapsed >= cooldown){
-      lastScanAt[inst] = Date.now();
+    newsSchedule[inst] = now + mins * 60000;
+  }
+}
+writeNewsSchedule(newsSchedule);
+
+async function newsSchedulerTick() {
+  if (!newsConfig.enabled) return;
+  const now = Date.now();
+  for (const inst of ['.ND-', 'XAUUSD']) {
+    if (now >= newsSchedule[inst]) {
+      const mins = getSchedule(inst);
+      newsSchedule[inst] = now + mins * 60000; // schedule NEXT scan
+      writeNewsSchedule(newsSchedule);
       const res = await scanNews(inst);
-      if(res){
+      if (res) {
         const bias = biasFromScore(res.score);
-        if(!res.stale){
-          const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias})\n📊 Scored: ${res.headlineCount} articles | Avg Sent: ${res.avgSent.toFixed(1)}\n\nHeadlines:\n` + res.headlines.map(h=>'• '+h.title).join('\n');
-          if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
-            fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
+        if (!res.stale) {
+          const msg = '📰 ' + inst + ' News Scan\n⚠️ Risk: ' + res.score + '/100 (' + bias + ')\n📊 Scored: ' + res.headlineCount + ' articles | Avg Sent: ' + res.avgSent.toFixed(1) + '\n\nHeadlines:\n' + res.headlines.map(h => '• ' + h.title).join('\n');
+          if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
+            sendTelegram(msg);
           }
         } else {
-          const hrs = ((Date.now()-res.lastScan)/3600000).toFixed(1);
-          const msg = `📰 ${inst} News Scan\n⚠️ Risk: ${res.score}/100 (${bias}) - STALE\n⏳ Unchanged for ${hrs}h (no new matching articles)`;
-          if(process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert){
-            fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg})}).catch(()=>{});
+          const hrs = ((Date.now() - res.lastScan) / 3600000).toFixed(1);
+          const msg = '📰 ' + inst + ' News Scan\n⚠️ Risk: ' + res.score + '/100 (' + bias + ') - STALE\n⏳ Unchanged for ' + hrs + 'h (no new matching articles)';
+          if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
+            sendTelegram(msg);
           }
         }
       }
     }
   }
 }
-setInterval(newsSchedulerTick, 60000); // check every 60s
+setInterval(newsSchedulerTick, 60000);
+newsSchedulerTick();
 
 // ---- Grid Distance (ALL settings per-symbol) ----
 function calculateGrids(gridMin, gridMax, numGrids, symbol){
@@ -543,6 +557,13 @@ app.post('/api/suggestions/:id/dismiss', (req, res) => {
   if (!s) return res.status(404).json({ error: 'not found' });
   s.status = 'DISMISSED';
   res.json({ status: 'dismissed' });
+});
+
+app.post('/api/suggestions/trigger', async (req, res) => {
+  console.log('[MANUAL TRIGGER] Forcing suggestion tick...');
+  await suggestionTick();
+  const pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
+  res.json({ triggered: true, pending: pending.length, suggestions: pending });
 });
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);

@@ -103,7 +103,8 @@
         <label>Active RSS Feeds (one per line)</label><textarea id="news-active-feeds" rows="3"></textarea>
         <label>Custom Keyword</label><input type="text" id="news-custom-kw" placeholder="e.g. Tariff">
         <label>Custom RSS URL</label><input type="text" id="news-custom-feed" placeholder="https://...">
-        <div class="drawing-buttons"><button id="news-save" class="btn-draw">Save Config</button><button id="news-scan-now" class="btn-draw">Scan Now</button></div>
+        <div class="drawing-buttons"><button id="news-save" class="btn-draw">Save Config</button><button id="news-scan-now" class="btn-draw">Scan Now</button>
+                    <button id="btn-test-suggestion" class="btn-draw" onclick="triggerTestSuggestion()">🧪 Test Suggestion</button></div>
                     <h4 style="margin-top:1rem;color:var(--accent);">Economic Events</h4>
                     <label>Telegram alert (mins before)</label><input type="number" id="ev-alert-mins" min="1" max="120" value="15">
                     <label>Dashboard past window (mins)</label><input type="number" id="ev-past-mins" min="15" max="1440" value="120">

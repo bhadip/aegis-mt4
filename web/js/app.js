@@ -190,3 +190,14 @@ window.dismissSuggestion=function(){
 };
 setInterval(pollSuggestions,10000);
 pollSuggestions();
+
+function triggerTestSuggestion() {
+  if (!confirm('Force a suggestion tick? This will check all accounts/symbols and generate suggestions if conditions are met.')) return;
+  fetch('/api/suggestions/trigger', { method: 'POST' })
+    .then(r => r.json())
+    .then(data => {
+      alert('Triggered! Pending suggestions: ' + data.pending);
+      pollSuggestions(); // refresh banner immediately
+    })
+    .catch(e => alert('Error: ' + e.message));
+}
