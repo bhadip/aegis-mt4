@@ -21,7 +21,7 @@ const commandQueues = new Map();
 const suggestions = [];
 const alerts = [];
 let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
-let newsConfig = { enabled: true, telegramAlert: true, presets: {
+let newsConfig = { enabled: true, telegramAlert: true, global: {event_telegram_alert_mins:15, event_dashboard_past_mins:120}, presets: {
   '.ND-': { activeKeywords: ['Tech','AI','Earnings','FOMC','Powell','Semiconductor'], inactiveKeywords: ['Apple','Cloud','Microsoft','Nvidia','Software'], activeFeeds: ['https://www.cnbc.com/id/100003114/device/rss/rss.html','https://www.investing.com/rss/news.rss'], inactiveFeeds: ['https://feeds.a.dj.com/rss/RSSMarketsMain.xml'], busyMin: 120, quietMin: 240, customKeywords: [], customFeeds: [] },
   'XAUUSD': { activeKeywords: ['Inflation','Fed','Interest Rates','DXY','Treasury Yields','Safe Haven','CPI','NFP'], inactiveKeywords: ['BRICS','Central Bank','Dollar Index','Geopolitics','Gold ETF','Mining','Oil','Silver'], activeFeeds: ['https://www.forexlive.com/feed/','https://www.investing.com/rss/commodities.rss'], inactiveFeeds: [], busyMin: 60, quietMin: 120, customKeywords: [], customFeeds: [] }
 } };
@@ -288,6 +288,7 @@ app.post('/api/news/config', (req, res) => {
   if(inc.enabled !== undefined) newsConfig.enabled = inc.enabled;
   if(inc.telegramAlert !== undefined) newsConfig.telegramAlert = inc.telegramAlert;
   if(inc.presets){ for(const [inst, p] of Object.entries(inc.presets)){ newsConfig.presets[inst] = Object.assign({}, newsConfig.presets[inst]||{}, p); } }
+  if(inc.global) newsConfig.global = Object.assign({}, newsConfig.global||{}, inc.global);
   saveJson('news.json', newsConfig); res.json(newsConfig);
 });
 app.get('/api/risk-score', (req, res) => res.json(riskScores));
@@ -363,6 +364,32 @@ app.get('/api/gates', (req,res)=>{
   res.json({connected:true,balance:st.balance,equity:eq,margin:st.margin,freeMargin:st.freeMargin,marginLevel:ml,openOrders:open,maxLots,marginStatus:ms,serverOffset:st.serverOffset||0,tradeable:cfg.tradeable!==false,engineRunning:cfg.engineRunning||false,riskScore:(riskScores['.ND-']?riskScores['.ND-'].score:50),positionCount:positions.length,orderCount:orders.length,gates:{systemActive:cfg.engineRunning||false,marginSafe:ml>=1000,exposureOK:true,h1TrendOK:true,athZoneOK:true,gridDistanceOK:true}});
 });
 
+
+// ===== Economic Events (ForexFactory) =====
+const FF_URLS=["https://nfs.faireconomy.media/ff_calendar_thisweek.json","https://cdn-nfs.faireconomy.media/ff_calendar_thisweek.json"];
+const EVENTS_CACHE=path.join(DATA_DIR,'events_cache.json');
+const EVENTS_LEDGER=path.join(DATA_DIR,'event_alerts_sent.json');
+function readJsonSafe(p,def){try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){return def}}
+function parseFFNumber(s){if(s==null)return null;const t=String(s).trim();if(/unretrievable|none|n\/a/i.test(t))return null;const m=t.match(/-?\d+(?:\.\d+)?/);if(!m)return null;let v=parseFloat(m[0]);if(/%/.test(t))return {v,unit:'%'};if(/[Kk]\b|K$/.test(t))return {v,unit:'K'};if(/[Bb]\b|B$/.test(t))return {v,unit:'B'};return {v,unit:''}}
+function fmtNumRaw(s){const p=parseFFNumber(s);if(p==null)return (s==null||s==='')?'\u2014':String(s);return p.v+(p.unit==='%'?'%':p.unit==='K'?'K':p.unit==='B'?'B':'')}
+function sgtISO(d){return new Date(d.getTime()+8*3600000).toISOString()}
+function fmtRel(ms){const a=Math.abs(ms);return Math.floor(a/86400000)+'d '+Math.floor((a%86400000)/3600000)+'h '+Math.floor((a%3600000)/60000)+'m'}
+function makeFallback(){const now=Date.now();return [
+  {title:'FOMC (fallback)',country:'USD',impact:'High',date:new Date(now+3*86400000).toISOString(),forecast:'Unretrievable',previous:'Unretrievable',actual:null},
+  {title:'Non-Farm Payrolls (fallback)',country:'USD',impact:'High',date:new Date(now+10*86400000).toISOString(),forecast:'Unretrievable',previous:'Unretrievable',actual:null},
+  {title:'CPI m/m (fallback)',country:'USD',impact:'High',date:new Date(now+17*86400000).toISOString(),forecast:'Unretrievable',previous:'Unretrievable',actual:null}
+];}
+async function fetchFF(){for(const url of FF_URLS){try{const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),10000);const r=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0'},signal:ctrl.signal});clearTimeout(to);const ct=r.headers.get('content-type')||'';if(r.status===200&&ct.includes('application/json')){const arr=await r.json();return arr.filter(e=>e&&e.impact==='High'&&e.country==='USD').map(e=>({title:e.title,country:e.country,impact:e.impact,date:e.date,forecast:e.forecast,previous:e.previous,actual:e.actual||null}))}}catch(e){}}return null}
+function getEvents(){return readJsonSafe(EVENTS_CACHE,{ts:0,events:[],ok:false}).events}
+async function refreshEventsCache(){const cache=readJsonSafe(EVENTS_CACHE,{ts:0,events:[],ok:false});if(Date.now()-cache.ts<15*60000)return;const net=await fetchFF();const ok=!!net;const list=net||makeFallback();const byKey={};for(const e of cache.events)byKey[e.date+'|'+e.title]=e;for(const e of list)byKey[e.date+'|'+e.title]=e;const cutoff=Date.now()-7*86400000;const keep=Object.values(byKey).filter(e=>{const t=Date.parse(e.date);if(isNaN(t))return false;return t>Date.now()||t>cutoff});try{fs.writeFileSync(EVENTS_CACHE,JSON.stringify({ts:Date.now(),events:keep,ok}))}catch(e){}}
+function classifyEvent(title){const t=(title||'').toLowerCase();if(/nfp|payroll|employment|jobs|nonfarm/.test(t))return 'higher_bad';if(/cpi|inflation|pce|ppi/.test(t))return 'higher_bad';if(/fomc|rate|interest|fed funds/.test(t))return 'higher_bad';if(/unemployment|jobless|claim/.test(t))return 'higher_good';return 'higher_good'}
+function isSignificant(a,f,unit){if(a==null||f==null)return false;const diff=Math.abs(a-f);if(unit==='%')return diff>=0.1||(f!==0&&diff/Math.abs(f)>=0.05);if(unit==='K')return diff>=100;return (f!==0&&diff/Math.abs(f)>=0.05)||diff>=0.1}
+function eventEmoji(e){const a=parseFFNumber(e.actual),f=parseFFNumber(e.forecast);if(!a||!f)return '\u2b1c';const sig=isSignificant(a.v,f.v,a.unit);if(!sig)return '\u2b1c';const higherBetter=classifyEvent(e.title)==='higher_good';const good=higherBetter?(a.v>f.v):(a.v<f.v);return good?'\u2b1a':'\u2b1b'}
+function buildEventPayload(){const ev=getEvents();const now=Date.now();const wt=ev.map(e=>({e,t:Date.parse(e.date)})).filter(x=>!isNaN(x.t));const up=wt.filter(x=>x.t>now).sort((a,b)=>a.t-b.t);const pa=wt.filter(x=>x.t<=now).sort((a,b)=>b.t-a.t);const g=newsConfig.global||{};const pastMins=(g.event_dashboard_past_mins||120)*60000;const pw=pa.filter(x=>now-x.t<=pastMins);const mk=(x,ago)=>({title:x.e.title,ms:ago?x.t-now:now-x.t,time_sgt:sgtISO(new Date(x.t)),actual:fmtNumRaw(x.e.actual),forecast:fmtNumRaw(x.e.forecast),previous:fmtNumRaw(x.e.previous),emoji:eventEmoji(x.e)});const cache=readJsonSafe(EVENTS_CACHE,{ok:false});return {upcoming:up[0]?mk(up[0],true):null,past:pw[0]?mk(pw[0],false):null,next_events:up.slice(0,8).map(x=>mk(x,true)),past_events:pw.slice(0,8).map(x=>mk(x,false)),calendar_ok:!!cache.ok}}
+app.get('/api/events',(req,res)=>{res.json(buildEventPayload())});
+app.post('/api/events/refresh',async(req,res)=>{try{fs.unlinkSync(EVENTS_CACHE)}catch(e){}await refreshEventsCache();res.json(buildEventPayload())});
+async function eventAlertTick(){await refreshEventsCache();if(!newsConfig.telegramAlert||!process.env.TELEGRAM_BOT_TOKEN||!process.env.TELEGRAM_CHAT_ID)return;const g=newsConfig.global||{};const alertMins=g.event_telegram_alert_mins||15;const ledger=readJsonSafe(EVENTS_LEDGER,{pre:[],release:[]});let changed=false;const now=Date.now();for(const e of getEvents()){const t=Date.parse(e.date);if(isNaN(t))continue;const key=t+'|'+e.title;const dm=(t-now)/60000;if(dm>0&&dm<=alertMins&&!ledger.pre.includes(key)){sendTelegram('\u26a0\ufe0f '+Math.round(dm)+' mins to '+e.title+' (F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous)+')');ledger.pre.push(key);changed=true}if(dm<=0&&dm>=-30&&e.actual!=null&&!ledger.release.includes(key)){sendTelegram(eventEmoji(e)+' '+e.title+' released: A:'+fmtNumRaw(e.actual)+' F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous));ledger.release.push(key);changed=true}}if(changed)try{fs.writeFileSync(EVENTS_LEDGER,JSON.stringify(ledger))}catch(e){}}
+setInterval(eventAlertTick,60000);eventAlertTick();
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});

@@ -340,3 +340,7 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .sim-body-unified { flex:1 1 auto; height:0; }
 
 .sim-hl { background:#1f2937 !important; box-shadow:0 0 0 2px #f59e0b inset; border-radius:4px; padding:0 4px; }
+
+.header-events { flex:0 0 auto; min-width:220px; max-width:360px; font-size:0.72rem; line-height:1.3; color:#cbd5e1; padding:0 0.75rem; border-left:1px solid #1e293b; }
+.header-events .ev-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.header-events b { color:#e5e7eb; }
