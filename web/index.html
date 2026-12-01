@@ -26,8 +26,15 @@
 <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 <div id="tooltip" class="tooltip" hidden></div>
 <div id="suggestion-banner" class="suggestion-banner" hidden>
-  <div class="suggestion-text" id="suggestion-text"></div>
-  <div class="suggestion-actions"><button class="btn-exec" onclick="executeSuggestion()">✅ Execute</button><button class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button></div>
+  <div class="suggestion-content">
+    <div class="suggestion-header"><span class="suggestion-badge">🎯 SUGGESTION</span><span id="suggestion-symbol"></span></div>
+    <div class="suggestion-text" id="suggestion-text"></div>
+    <div class="suggestion-details">BL: <span id="suggestion-bl"></span> | TP: <span id="suggestion-tp"></span></div>
+    <div class="suggestion-actions">
+      <button class="btn-exec" onclick="executeSuggestion()">✅ Execute</button>
+      <button class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button>
+    </div>
+  </div>
 </div>
 <div id="alert-banner" class="alert-banner" hidden>
   <div class="alert-content">

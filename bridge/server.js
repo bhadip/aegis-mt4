@@ -390,6 +390,160 @@ app.get('/api/events',(req,res)=>{res.json(buildEventPayload())});
 app.post('/api/events/refresh',async(req,res)=>{try{fs.unlinkSync(EVENTS_CACHE)}catch(e){}await refreshEventsCache();res.json(buildEventPayload())});
 async function eventAlertTick(){await refreshEventsCache();if(!newsConfig.telegramAlert||!process.env.TELEGRAM_BOT_TOKEN||!process.env.TELEGRAM_CHAT_ID)return;const g=newsConfig.global||{};const alertMins=g.event_telegram_alert_mins||15;const ledger=readJsonSafe(EVENTS_LEDGER,{pre:[],release:[]});let changed=false;const now=Date.now();for(const e of getEvents()){const t=Date.parse(e.date);if(isNaN(t))continue;const key=t+'|'+e.title;const dm=(t-now)/60000;if(dm>0&&dm<=alertMins&&!ledger.pre.includes(key)){sendTelegram('\u26a0\ufe0f '+Math.round(dm)+' mins to '+e.title+' (F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous)+')');ledger.pre.push(key);changed=true}if(dm<=0&&dm>=-30&&e.actual!=null&&!ledger.release.includes(key)){sendTelegram(eventEmoji(e)+' '+e.title+' released: A:'+fmtNumRaw(e.actual)+' F:'+fmtNumRaw(e.forecast)+' P:'+fmtNumRaw(e.previous));ledger.release.push(key);changed=true}}if(changed)try{fs.writeFileSync(EVENTS_LEDGER,JSON.stringify(ledger))}catch(e){}}
 setInterval(eventAlertTick,60000);eventAlertTick();
+
+// ===== Suggestion Engine (v0.18.0) =====
+const SUGGESTIONS = [];
+const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
+function readSuggestionLedger() { try { return JSON.parse(fs.readFileSync(SUGGESTION_LEDGER, 'utf8')); } catch(e) { return { sent: [] }; } }
+function writeSuggestionLedger(l) { try { fs.writeFileSync(SUGGESTION_LEDGER, JSON.stringify(l)); } catch(e) {} }
+
+function computeH1Bias(candlesH1) {
+  if (!candlesH1 || candlesH1.length < 50) return null;
+  // 50 EMA
+  const ema50 = candlesH1.slice(-50).reduce((sum, c, i, arr) => {
+    const k = 2 / 51;
+    return i === 0 ? c.close : c.close * k + sum * (1 - k);
+  }, candlesH1[candlesH1.length - 50].close);
+  const lastClose = candlesH1[candlesH1.length - 1].close;
+  const emaBullish = lastClose > ema50;
+  // HH/HL structure (last 10 bars)
+  const recent = candlesH1.slice(-10);
+  let hh = true, hl = true;
+  for (let i = 1; i < recent.length; i++) {
+    if (recent[i].high <= recent[i - 1].high) hh = false;
+    if (recent[i].low <= recent[i - 1].low) hl = false;
+  }
+  const structureBullish = hh || hl;
+  return { bullish: emaBullish && structureBullish, ema50, lastClose };
+}
+
+function detectM15Trigger(candlesM15, srLevels) {
+  if (!candlesM15 || candlesM15.length < 5) return null;
+  const last = candlesM15[candlesM15.length - 1];
+  const prev = candlesM15[candlesM15.length - 2];
+  // Liquidity sweep: wick below S1/S2 then close above
+  const s1 = srLevels.find(l => l.label === 'S1');
+  const s2 = srLevels.find(l => l.label === 'S2');
+  const sweepLevel = s2 ? s2.price : (s1 ? s1.price : null);
+  if (!sweepLevel) return null;
+  const swept = prev.low < sweepLevel && prev.close > sweepLevel;
+  const bullishClose = last.close > last.open;
+  return swept && bullishClose ? { triggered: true, level: sweepLevel } : null;
+}
+
+function checkGates(accountId, symbol, bias, trigger) {
+  if (!bias || !bias.bullish) return { pass: false, reason: 'H1 bias not bullish' };
+  if (!trigger || !trigger.triggered) return { pass: false, reason: 'M15 trigger not fired' };
+  // Risk gate: risk score < 70
+  const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
+  if (rs >= 70) return { pass: false, reason: `Risk score ${rs} >= 70` };
+  // Exposure gate: current positions < max allowed
+  const subdir = getInstanceForAccount(accountId);
+  if (!subdir) return { pass: false, reason: 'Account not connected' };
+  const st = readJsonIn(subdir, 'state_' + accountId + '.json');
+  if (!st) return { pass: false, reason: 'No state file' };
+  const equity = st.equity || 0;
+  const multiplier = 2500; // default
+  const cappedLot = Math.floor(equity / multiplier) * 0.01;
+  const positions = mergeFiles('positions_', accountId);
+  const maxPositions = Math.max(1, Math.floor(cappedLot / 0.01));
+  if (positions.length >= maxPositions) return { pass: false, reason: `Max positions ${maxPositions} reached` };
+  return { pass: true, maxPositions, currentPositions: positions.length };
+}
+
+function generateSuggestion(accountId, symbol, bias, trigger, gates) {
+  const id = Date.now().toString() + Math.random().toString(36).slice(2, 6);
+  const bl = trigger.level;
+  const tp = bias.lastClose + (bias.lastClose - bl) * 2; // 2:1 R:R
+  const suggestion = {
+    id, accountId, symbol, type: 'BUY', lots: 0.01,
+    bl, tp, sl: 0, // no SL per strategy
+    reason: `H1 bullish (EMA50=${bias.ema50.toFixed(2)}, close=${bias.lastClose.toFixed(2)}) + M15 sweep@${trigger.level.toFixed(2)}`,
+    ts: Date.now(), status: 'PENDING'
+  };
+  SUGGESTIONS.unshift(suggestion);
+  if (SUGGESTIONS.length > 20) SUGGESTIONS.pop();
+  // Telegram alert
+  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+    const msg = `🎯 Suggestion: ${symbol}\nBL: ${bl.toFixed(2)} | TP: ${tp.toFixed(2)}\n${suggestion.reason}`;
+    sendTelegram(msg);
+  }
+  return suggestion;
+}
+
+async function suggestionTick() {
+  const accounts = discoverAccounts();
+  for (const [acct, info] of accounts) {
+    if (!info.connected) continue;
+    const subdir = getInstanceForAccount(acct);
+    if (!subdir) continue;
+    const syms = symbolsFor(acct);
+    for (const sym of syms) {
+      // Load H1 and M15 candles
+      const h1File = 'candles_' + acct + '_' + sym + '_H1.json';
+      const m15File = 'candles_' + acct + '_' + sym + '_M15.json';
+      const h1Data = readJsonIn(subdir, h1File);
+      const m15Data = readJsonIn(subdir, m15File);
+      if (!h1Data || !m15Data) continue;
+      // Compute bias
+      const bias = computeH1Bias(h1Data);
+      if (!bias) continue;
+      // Get S/R levels from last S/R calculation (approximate from recent candles)
+      const recent = m15Data.slice(-50);
+      let min = Infinity, max = -Infinity;
+      for (const c of recent) { if (c.low < min) min = c.low; if (c.high > max) max = c.high; }
+      const srLevels = [
+        { label: 'S1', price: min },
+        { label: 'S2', price: min - (max - min) * 0.2 }
+      ];
+      // Detect trigger
+      const trigger = detectM15Trigger(m15Data, srLevels);
+      if (!trigger) continue;
+      // Check gates
+      const gates = checkGates(acct, sym, bias, trigger);
+      if (!gates.pass) continue;
+      // Check ledger to avoid duplicate suggestions
+      const ledger = readSuggestionLedger();
+      const key = acct + '|' + sym + '|' + trigger.level.toFixed(2);
+      if (ledger.sent.includes(key)) continue;
+      // Generate suggestion
+      const sugg = generateSuggestion(acct, sym, bias, trigger, gates);
+      ledger.sent.push(key);
+      writeSuggestionLedger(ledger);
+      console.log('[SUGGESTION]', sugg.id, sym, 'BL:', sugg.bl, 'TP:', sugg.tp);
+    }
+  }
+}
+setInterval(suggestionTick, 60000); // check every minute
+suggestionTick();
+
+app.get('/api/suggestions', (req, res) => {
+  res.json(SUGGESTIONS.filter(s => s.status === 'PENDING'));
+});
+app.post('/api/suggestions/:id/execute', (req, res) => {
+  const s = SUGGESTIONS.find(x => x.id === req.params.id);
+  if (!s) return res.status(404).json({ error: 'not found' });
+  const subdir = getInstanceForAccount(s.accountId);
+  const cfg = accountConfig.accounts[s.accountId] || {};
+  if (!subdir || cfg.tradeable === false) return res.status(403).json({ error: 'monitoring-only' });
+  const cmd = {
+    id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN',
+    symbol: s.symbol, type: 'BUY', lots: s.lots, sl: s.sl, tp: s.tp,
+    status: 'PENDING', createdAt: Date.now()
+  };
+  const q = commandQueues.get(s.accountId) || [];
+  q.push(cmd);
+  commandQueues.set(s.accountId, q);
+  pumpCommands();
+  s.status = 'EXECUTED';
+  res.json({ status: 'queued', command: cmd });
+});
+app.post('/api/suggestions/:id/dismiss', (req, res) => {
+  const s = SUGGESTIONS.find(x => x.id === req.params.id);
+  if (!s) return res.status(404).json({ error: 'not found' });
+  s.status = 'DISMISSED';
+  res.json({ status: 'dismissed' });
+});
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});

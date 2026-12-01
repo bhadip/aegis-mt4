@@ -1,6 +1,6 @@
 # Aegis MT4
 
-**Autonomous Execution & Grid Intelligence System** - Version **0.16.1**
+**Autonomous Execution & Grid Intelligence System** - Version **0.18.0**
 
 > **Disclaimer:** This is an experimental automated trading research system. Nothing here constitutes financial or investment advice. Automated trading carries substantial risk of loss.
 

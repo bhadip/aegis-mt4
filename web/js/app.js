@@ -160,3 +160,32 @@ async function loadEventsConfig(){try{const c=await(await fetch('/api/news/confi
 async function saveEventsConfig(){const body={global:{event_telegram_alert_mins:parseInt($('ev-alert-mins').value)||15,event_dashboard_past_mins:parseInt($('ev-past-mins').value)||120}};await fetch('/api/news/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
 function initEvents(){loadEventsConfig();pollEvents();setInterval(pollEvents,60000);const a=$('ev-alert-mins');if(a)a.addEventListener('change',saveEventsConfig);const b=$('ev-past-mins');if(b)b.addEventListener('change',saveEventsConfig);}
 initEvents();
+
+// ===== v0.18.0 Suggestion Engine frontend (reuses existing currentSuggestion var) =====
+function pollSuggestions(){
+  fetch('/api/suggestions').then(r=>r.json()).then(list=>{
+    const banner=$('suggestion-banner'); if(!banner) return;
+    if(list.length>0){
+      currentSuggestion=list[0];
+      const s=$('suggestion-symbol'),t=$('suggestion-text'),b=$('suggestion-bl'),p=$('suggestion-tp');
+      if(s)s.textContent=currentSuggestion.symbol;
+      if(t)t.textContent=currentSuggestion.reason;
+      if(b)b.textContent=currentSuggestion.bl.toFixed(2);
+      if(p)p.textContent=currentSuggestion.tp.toFixed(2);
+      banner.hidden=false;
+    } else { banner.hidden=true; currentSuggestion=null; }
+  }).catch(()=>{});
+}
+window.executeSuggestion=function(){
+  if(!currentSuggestion)return;
+  if(!currentAccountTradeable){alert('monitoring-only');return;}
+  fetch('/api/suggestions/'+currentSuggestion.id+'/execute',{method:'POST'})
+    .then(()=>{const b=$('suggestion-banner');if(b)b.hidden=true;currentSuggestion=null;alert('Order queued.');});
+};
+window.dismissSuggestion=function(){
+  if(!currentSuggestion)return;
+  fetch('/api/suggestions/'+currentSuggestion.id+'/dismiss',{method:'POST'})
+    .then(()=>{const b=$('suggestion-banner');if(b)b.hidden=true;currentSuggestion=null;});
+};
+setInterval(pollSuggestions,10000);
+pollSuggestions();
