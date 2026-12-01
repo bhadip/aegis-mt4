@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.29] - 2026-11-30
+### Fixed
+- **Slider shaking (final fix)**: Price label updates now also debounced via RAF with per-symbol tracking. Slider move → label updates once per frame, not on every input event.
+- **Cushion per-symbol (root cause)**: `loadGridTable` was triggering input events when setting values, which set `gridSettingsDirty=true` and prevented subsequent loads. Now uses `change` event (bubbles:false) to avoid triggering the dirty flag.
+- **Precise inputs**: Added number input fields for Balance adjustment and each symbol's simulated price. Type exact values instead of dragging sliders.
+- EA version unchanged (0.17.23).
+
+# Changelog
+
 ## [0.17.28] - 2026-11-30
 ### Fixed
 - **Slider shaking**: Table re-render now debounced via requestAnimationFrame. Only one render per frame, no more visual jitter when moving sliders.

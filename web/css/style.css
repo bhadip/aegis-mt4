@@ -311,3 +311,7 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .btn-inactive { background: #6b7280; color: #9ca3af; cursor: not-allowed; }
 .btn-primary.btn-inactive { background: #6b7280; }
 .btn-secondary.btn-inactive { background: #4b5563; }
+
+.sim-precise-input { background: #1e293b; color: #e5e7eb; border: 1px solid #475569; border-radius: 4px; padding: 4px 6px; font-size: 0.8rem; width: 80px; text-align: center; margin: 4px 0; }
+.sim-precise-input:focus { border-color: #3b82f6; outline: none; }
+.sym-price-input { width: 70px; }
