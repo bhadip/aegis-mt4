@@ -498,10 +498,10 @@ async function suggestionTick() {
       const m15File = 'candles_' + acct + '_' + sym + '_M15.json';
       const h1Data = readJsonIn(subdir, h1File);
       const m15Data = readJsonIn(subdir, m15File);
-      if (!h1Data || !m15Data) continue;
+      if (!h1Data || !m15Data) { console.log('[SUGGESTION] Skip', acct, sym, '- missing candle data (H1:', !!h1Data, 'M15:', !!m15Data, ')'); continue; }
       // Compute bias
       const bias = computeH1Bias(h1Data);
-      if (!bias) continue;
+      if (!bias) { console.log('[SUGGESTION] Skip', acct, sym, '- could not compute H1 bias'); continue; }
       // Get S/R levels from last S/R calculation (approximate from recent candles)
       const recent = m15Data.slice(-50);
       let min = Infinity, max = -Infinity;
@@ -512,16 +512,17 @@ async function suggestionTick() {
       ];
       // Detect trigger
       const trigger = detectM15Trigger(m15Data, srLevels);
-      if (!trigger) continue;
+      if (!trigger) { console.log('[SUGGESTION] Skip', acct, sym, '- M15 trigger not fired'); continue; }
       // Check gates
       const gates = checkGates(acct, sym, bias, trigger);
-      if (!gates.pass) continue;
+      if (!gates.pass) { console.log('[SUGGESTION] Skip', acct, sym, '- gates failed:', gates.reason); continue; }
       // Check ledger to avoid duplicate suggestions
       const ledger = readSuggestionLedger();
       const key = acct + '|' + sym + '|' + trigger.level.toFixed(2);
-      if (ledger.sent.includes(key)) continue;
+      if (ledger.sent.includes(key)) { console.log('[SUGGESTION] Skip', acct, sym, '- already in ledger'); continue; }
       // Generate suggestion
-      const sugg = generateSuggestion(acct, sym, bias, trigger, gates);
+      console.log('[SUGGESTION] SUCCESS for', acct, sym, '- generating suggestion!');
+  const sugg = generateSuggestion(acct, sym, bias, trigger, gates);
       ledger.sent.push(key);
       writeSuggestionLedger(ledger);
       console.log('[SUGGESTION]', sugg.id, sym, 'BL:', sugg.bl, 'TP:', sugg.tp);
