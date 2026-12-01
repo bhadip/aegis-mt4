@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.27] - 2026-11-30
+### Fixed
+- **Drag smoothness**: Now updates chart line position immediately on pointermove (cheap), defers input field update to RAF. Feels native.
+- **Slider heights**: All 3 sliders (balance + 2 symbols) now 160px tall for visual consistency.
+- **Table alignment**: Added Lot column to both tables. Columns aligned: #, Ticket, Symbol, Open Time, Entry, TP, SL, Price/Type, Lot, Floating $ (positions only), Action.
+- **PENDING ORDERS**: 'Price' renamed to 'Entry', Type column moved to align with Price column of OPEN POSITIONS.
+- EA version unchanged (0.17.23).
+
+# Changelog
+
 ## [0.17.26] - 2026-11-30
 ### Fixed
 - **Drag smoothness**: BL/TP drag now throttled via requestAnimationFrame — DOM writes batched to one per frame. No more jank.

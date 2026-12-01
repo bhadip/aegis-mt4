@@ -295,12 +295,12 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .sim-balance-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 70px; }
 .sim-cap { font-size: 0.75rem; color: #94a3b8; }
 .sim-bal { font-size: 0.85rem; color: #10b981; font-weight: 600; text-align: center; margin-top: 0.3rem; }
-.vslider { writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 32px; height: 180px; accent-color: #3b82f6; }
+.vslider { writing-mode: vertical-lr; direction: rtl; -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 32px; height: 160px; accent-color: #3b82f6; }
 .sim-symbols-col { flex: 1; display: flex; flex-direction: row; gap: 1rem; flex-wrap: wrap; }
 .sim-sym { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 60px; }
 .sim-cap-sym { font-size: 0.85rem; color: #e5e7eb; font-weight: 600; }
 .sim-cap-price { font-size: 0.85rem; color: #10b981; font-weight: 600; text-align: center; }
-.sym-slider.vslider { height: 140px; accent-color: #10b981; }
+.sym-slider.vslider { height: 160px; accent-color: #10b981; }
 .pos-tbl td.num { text-align: right; font-family: monospace; }
 .pos-tbl td.positive { color: #10b981; }
 .pos-tbl td.negative { color: #ef4444; }
