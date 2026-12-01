@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.24] - 2026-11-30
+### Fixed
+- **Pill width**: Float symbol select min-width increased to 100px so 'ND100' displays fully.
+- **Cushion → BL/TP sync**: Changing cushion now updates Buy-Limit and Take Profit inputs AND chart lines AND Target Profit. All three stay in sync. Only '↻ Setup' reverts to original S1/R1.
+- **'↻ Setup' button state**: Grey/disabled when BL/TP match suggested values; blue/active when modified (by drag, input, or cushion change).
+- **'Order+Monitor' button state**: Grey/disabled when account is monitoring-only; blue/active when trading allowed.
+- **Balance slider display**: Shows adjustment amount (+$X / -$X) instead of total balance.
+- **Simulator overlay**: Moved to fixed-position overlay right of Account Detail (same height, wider). Symbol sliders are now vertical with symbol name on top and adjusted price on bottom. Changes reflect live in OPEN POSITIONS Price/Floating $ and ACCOUNT DETAIL. Close/Reset reverts to actual EA numbers.
+- **Table headers**: Right-aligned for right-aligned data columns (Entry, TP, SL, Price, Floating $).
+- EA version 0.17.24 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.23] - 2026-11-30
 ### Fixed
 - **Cushion logic**: cushion% = % of TP-BL range to REDUCE (half from each side). 0% = full profit (aggressive); 10% = range shrinks 10%; 100% = no profit. Chart BL/TP lines move live.
