@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.26] - 2026-11-30
+### Fixed
+- **Drag smoothness**: BL/TP drag now throttled via requestAnimationFrame — DOM writes batched to one per frame. No more jank.
+- **Price constraint**: BL clamped below current price (BL ≤ current − 0.01); TP clamped above current price (TP ≥ current + 0.01). Prevents nonsensical LONG entries.
+- **Slider ↔ table sync (ROOT CAUSE)**: `updateSimulatedPositions()` was mutating `window._positions` in place, compounding adjustments on every slider move. Now: never mutate. `renderPositionsTable` computes simulated Price/Floating $ on-the-fly from `window._originalPositions` + `symbolAdjustments`. Slider value and table value are now mathematically identical.
+- **loadPositions refresh**: Re-fetches from EA and refreshes `_originalPositions` snapshot, so simulator stays in sync with live data.
+- **Reset/Close**: No longer needs to restore positions (nothing was mutated); just clears adjustments and re-renders.
+- EA version unchanged (0.17.23) — no EA logic changed.
+
+# Changelog
+
 ## [0.17.25] - 2026-11-30
 ### Fixed
 - **Drag smoothness**: Moved updateTargetProfit() and updateSetupButtonState() to pointerup instead of pointermove for smoother TP/BL line dragging.
