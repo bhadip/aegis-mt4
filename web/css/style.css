@@ -306,3 +306,8 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .pos-tbl td.negative { color: #ef4444; }
 .pos-tbl th.ra { text-align: right; }
 .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-active { background: #3b82f6; color: #fff; }
+.btn-inactive { background: #6b7280; color: #9ca3af; cursor: not-allowed; }
+.btn-primary.btn-inactive { background: #6b7280; }
+.btn-secondary.btn-inactive { background: #4b5563; }

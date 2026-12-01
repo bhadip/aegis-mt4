@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.25] - 2026-11-30
+### Fixed
+- **Drag smoothness**: Moved updateTargetProfit() and updateSetupButtonState() to pointerup instead of pointermove for smoother TP/BL line dragging.
+- **'↻ Setup' button color**: Now blue (btn-active) when BL/TP modified, grey (btn-inactive) when at suggested values.
+- **'Order+Monitor' button color**: Now real grey (btn-inactive) when monitoring-only, blue (btn-active) when trading allowed.
+- **Simulator overlay position**: Moved from left:260px to left:290px to avoid covering Account Detail.
+- **Balance slider scale**: Now dynamic - withdraw scale reaches ML 500%, topup scale matches or reaches ML 2000%.
+- **Symbol sliders sync**: Fixed - now keeps original positions copy, slider changes reflect in both slider display and OPEN POSITIONS table. Reset/Close restores actual EA prices.
+- **EA version independence**: EA version no longer bumped with web app. Only changes on EA logic updates.
+
+# Changelog
+
 ## [0.17.24] - 2026-11-30
 ### Fixed
 - **Pill width**: Float symbol select min-width increased to 100px so 'ND100' displays fully.
