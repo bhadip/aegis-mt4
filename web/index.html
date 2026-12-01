@@ -1,192 +1,159 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aegis MT4</title>
-    <link rel="icon" href="img/favicon.ico">
-    <link rel="stylesheet" href="css/style.css?v=0.17.19">
-    <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aegis MT4</title>
+<link rel="icon" href="img/favicon.ico">
+<link rel="stylesheet" href="css/style.css?v=0.17.23">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-    <header id="main-header">
-        <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
-        <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
-        <div class="header-left">
-            <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol" style="color:var(--green); font-family:monospace; font-size:0.9rem; margin-left:1rem;"></span></h1>
-            <p id="account-status">Connecting...</p>
-        </div>
-        <div class="header-center">
-            <button id="mode-toggle" class="header-btn">🤖 AI Assist</button>
-            <button id="chart-mode-toggle" class="header-btn">👁️ Overview</button>
-            <button id="account-mode-toggle" class="header-btn">✅ Allow Trading</button>
-        </div>
-        <div class="header-right">
-            <div id="news-summary"></div>
-        </div>
-    </header>
-    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
-    <div id="tooltip" class="tooltip" hidden></div>
-    <div id="suggestion-banner" class="suggestion-banner" hidden>
-        <div class="suggestion-text" id="suggestion-text"></div>
-        <div class="suggestion-actions">
-            <button id="sugg-execute" class="btn-exec" onclick="executeSuggestion()">✅ Execute</button>
-            <button id="sugg-dismiss" class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button>
-        </div>
+<header id="main-header">
+  <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Menu">&#9776;</button>
+  <div class="logo-box"><img src="img/logo.png" alt="Aegis" class="logo"></div>
+  <div class="header-left">
+    <h1>Aegis MT4 <span id="version">v...</span> <span id="current-symbol"></span></h1>
+    <p id="account-status">Connecting...</p>
+  </div>
+  <div class="header-center">
+    <button id="mode-toggle" class="header-btn">🤖 AI Assist</button>
+    <button id="chart-mode-toggle" class="header-btn">👁️ Overview</button>
+    <button id="account-mode-toggle" class="header-btn">✅ Allow Trading</button>
+  </div>
+  <div class="header-right"><div id="news-summary"></div></div>
+</header>
+<div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+<div id="tooltip" class="tooltip" hidden></div>
+<div id="suggestion-banner" class="suggestion-banner" hidden>
+  <div class="suggestion-text" id="suggestion-text"></div>
+  <div class="suggestion-actions"><button class="btn-exec" onclick="executeSuggestion()">✅ Execute</button><button class="btn-leave" onclick="dismissSuggestion()">✋ Dismiss</button></div>
+</div>
+<div id="alert-banner" class="alert-banner" hidden>
+  <div class="alert-content">
+    <div class="alert-header"><span id="alert-type-badge" class="alert-badge">⚡ AI ASSIST</span><span id="alert-instrument"></span><span id="alert-risk"></span></div>
+    <div class="alert-text" id="alert-text"></div>
+    <div class="alert-actions" id="alert-actions"><button class="btn-exec" onclick="executeAlert()">✅ Execute</button><button class="btn-leave" onclick="dismissAlert()">✋ Dismiss</button></div>
+  </div>
+</div>
+<main>
+  <aside class="sidebar" id="sidebar">
+    <button id="sidebar-close" class="sidebar-close" aria-label="Close">✕</button>
+    <div class="panel" id="account-detail-panel">
+      <h3>Account Detail <span id="ea-version-display" style="font-size:0.8rem;color:var(--accent);margin-left:0.5rem;"></span></h3>
+      <table class="detail-table">
+        <tr><td>Balance:</td><td id="detail-balance" class="num clickable" onclick="openSimulator()">-</td></tr>
+        <tr><td>Trade:</td><td id="detail-trade" class="num">-</td></tr>
+        <tr><td>Equity:</td><td id="detail-equity" class="num">-</td></tr>
+        <tr><td>Free Margin:</td><td id="detail-free-margin" class="num">-</td></tr>
+        <tr><td>Margin:</td><td id="detail-margin" class="num">-</td></tr>
+        <tr><td>Margin Level:</td><td id="detail-margin-level" class="num">-</td></tr>
+        <tr><td>Open Trades:</td><td id="detail-trades" class="num">-</td></tr>
+      </table>
     </div>
-    <div id="alert-banner" class="alert-banner" hidden>
-        <div class="alert-content">
-            <div class="alert-header"><span id="alert-type-badge" class="alert-badge">⚡ AI ASSIST</span><span id="alert-instrument"></span><span id="alert-risk"></span></div>
-            <div class="alert-text" id="alert-text"></div>
-            <div class="alert-actions" id="alert-actions">
-                <button class="btn-exec" onclick="executeAlert()">✅ Execute</button>
-                <button class="btn-leave" onclick="dismissAlert()">✋ Dismiss</button>
-            </div>
+    <div class="panel" id="simulator-panel" style="display:none;">
+      <div class="sim-head">
+        <div class="sim-btns"><button id="sim-close" class="sim-x" title="Close">✕</button><button id="sim-reset" class="sim-r" title="Reset">↻</button></div>
+        <span id="sim-status">SIMULATED</span>
+      </div>
+      <div class="sim-body">
+        <div class="sim-balance-col">
+          <div class="sim-cap">Topup</div>
+          <input type="range" id="balance-slider" class="vslider" min="-1000" max="1000" value="0" step="10">
+          <div class="sim-cap">Withdraw</div>
+          <div id="sim-balance-val" class="sim-bal">Balance: -</div>
         </div>
+        <div id="sim-sliders" class="sim-symbols-col"></div>
+      </div>
     </div>
-    <main>
-        <aside class="sidebar" id="sidebar">
-            <button id="sidebar-close" class="sidebar-close" aria-label="Close">&#10005;</button>
-            <div class="panel" id="account-detail-panel">
-                <h3>Account Detail <span id="ea-version-display" style="font-size:0.8rem; color:var(--accent); margin-left:0.5rem;"></span></h3>
-                <table class="detail-table">
-                    <tr><td>Balance:</td><td id="detail-balance" class="num clickable" onclick="openBalanceSlider()">-</td></tr>
-                    <tr><td>Trade:</td><td id="detail-trade" class="num">0.00</td></tr>
-                    <tr><td>Equity:</td><td id="detail-equity" class="num">-</td></tr>
-                    <tr><td>Free Margin:</td><td id="detail-free-margin" class="num">-</td></tr>
-                    <tr><td>Margin:</td><td id="detail-margin" class="num">-</td></tr>
-                    <tr><td>Margin Level:</td><td id="detail-margin-level" class="num">-</td></tr>
-                    <tr><td>Open Trades:</td><td id="detail-trades" class="num">-</td></tr>
-                    
-                </table>
-            </div>
-            <div class="panel" id="semi-panels">
-                <h3>Trade Setup</h3>
-                <label>MT4 Instance</label>
-                <select id="account-id-select" style="margin-bottom:0.5rem;"></select>
-                <label>Lot Size <span class="badge">Default: 0.01</span></label>
-                <input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
-                <label>Take Profit <span class="hint-inline">(drag line)</span></label>
-                <input type="number" id="take-profit" step="0.01" value="0.00">
-                <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label>
-                <input type="number" id="buy-limit" step="0.01" value="0.00">
-                <label>Target Profit ($)</label>
-                <input type="text" id="target-profit" readonly value="0.00" style="background:#1e293b; color:#10b981; font-weight:600;">
-                <label>Cushion <span id="cushion-display" style="color:var(--accent); font-weight:600;">10%</span></label>
-                <p class="hint">Lot resets to 0.01 after order placement.</p>
-                <div class="button-row">
-                    <button id="reset-lines" class="btn-secondary">↻ Setup</button>
-                    <button id="place-order" class="btn-primary">Order+Monitor</button>
-                </div>
-            </div>
-            <div class="panel" id="auto-panels" hidden>
-                <h3>AI Strategy</h3>
-                <label>Base Lot Size</label><input type="number" id="strat-base-lot" step="0.01" min="0.01" value="0.01">
-                <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter (50 EMA)</label>
-                <label class="check"><input type="checkbox" id="strat-dynamic-grid" checked> Dynamic Grid</label>
-                <button id="strat-save" class="btn-primary">Save Strategy</button>
-            </div>
-            <div class="panel" id="grid-settings-panel">
-                <h3>Grid Settings <span id="grid-symbol-label" style="font-size:0.85rem; color:var(--accent);"></span></h3>
-                <label>Base Lot Size (per symbol)</label><input type="number" id="strat-base-lot-grid" step="0.01" min="0.01" value="0.01">
-                <label>Equity Multiplier (per symbol)</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
-                <label>Grid Min (pts) - at 0% risk</label><input type="number" id="strat-grid-min" step="1" value="60">
-                <label>Grid Max (pts) - at 100% risk, last grid</label><input type="number" id="strat-grid-max" step="1" value="170">
-                <h4 style="margin-top:1rem; color:var(--accent);">Lookback Range (LR)</h4>
-                <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
-                <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
-                <div id="lr-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:var(--accent);"></div>
-                <div id="max-price-display" style="margin-top:0.5rem; font-family:monospace; font-size:0.85rem; color:#10b981;"></div>
-                <label>Target Profit Cushion (%)</label><input type="number" id="strat-safe-cushion" step="1" min="0" max="50" value="10">
-                <button id="strat-save-grid" class="btn-primary">Save Grid Settings</button>
-            </div>
-            <div class="panel">
-                <h3>Grid Distance Table</h3>
-                <div id="grid-table" class="data-list"></div>
-            </div>
-            <div class="panel" id="news-panel">
-                <h3>News Scan <span id="news-current-symbol" style="font-size:0.85rem; color:var(--accent);"></span></h3>
-                <button id="news-toggle" class="btn-toggle-single" style="width:100%; padding:0.75rem; font-size:1rem; font-weight:600; border:none; border-radius:6px; cursor:pointer; margin-bottom:0.5rem;">✅ News Enabled</button>
-                <label class="check"><input type="checkbox" id="news-tg"> Telegram Alerts</label>
-                <div id="news-config-body">
-                    <label>Busy Schedule (min)</label><input type="number" id="news-busy" min="15" max="720" value="120">
-                    <label>Quiet Schedule (min)</label><input type="number" id="news-quiet" min="15" max="720" value="240">
-                    <label>Active Keywords (comma)</label><textarea id="news-active-kw" rows="2"></textarea>
-                    <label>Inactive Keywords (comma)</label><textarea id="news-inactive-kw" rows="2"></textarea>
-                    <label>Active RSS Feeds (one per line)</label><textarea id="news-active-feeds" rows="3"></textarea>
-                    <label>Custom Keyword</label><input type="text" id="news-custom-kw" placeholder="e.g. Tariff">
-                    <label>Custom RSS URL</label><input type="text" id="news-custom-feed" placeholder="https://...">
-                    <div class="drawing-buttons">
-                        <button id="news-save" class="btn-draw">Save Config</button>
-                        <button id="news-scan-now" class="btn-draw">Scan Now</button>
-                    </div>
-                </div>
-            </div>
-            <div class="panel" id="semi-drawing">
-                <h3>Drawing Tools</h3>
-                <p class="hint" style="margin-top:0; margin-bottom:0.5rem;">Click a mode, then click on the chart to add points. Click 'Stop' when done.</p>
-                <div class="drawing-buttons">
-                    <button id="btn-draw-high" class="btn-draw">Draw High Trend</button>
-                    <button id="btn-draw-low" class="btn-draw">Draw Low Trend</button>
-                    <button id="btn-stop-draw" class="btn-stop inactive">Stop Drawing</button>
-                    <button id="btn-clear-high" class="btn-clear">Clear High</button>
-                    <button id="btn-clear-low" class="btn-clear">Clear Low</button>
-                </div>
-                <p id="draw-status" class="hint">Mode: Inactive</p>
-            </div>
-            <div class="panel" id="semi-patterns">
-                <h3>Pattern Analysis &middot; 16 types</h3>
-                <div id="patterns-list" class="data-list"></div>
-            </div>
-            <div class="panel">
-                <h3>Colors</h3>
-                <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
-                <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
-                <div class="color-row"><span>Support</span><input type="color" id="color-support" value="#8b5cf6"></div>
-                <div class="color-row"><span>Resistance</span><input type="color" id="color-resistance" value="#ec4899"></div>
-                <div class="color-row"><span>Focus Entry</span><input type="color" id="color-focus-entry" value="#22d3ee"></div>
-                <div class="color-row"><span>Focus TP</span><input type="color" id="color-focus-tp" value="#a3e635"></div>
-                <div class="color-row"><span>High Trend</span><input type="color" id="color-high-trend" value="#f97316"></div>
-                <div class="color-row"><span>Low Trend</span><input type="color" id="color-low-trend" value="#14b8a6"></div>
-            </div>
-        </aside>
-        <section class="main-area">
-            <div class="chart-frame" id="chart-frame">
-                <div id="chart"></div>
-                <div id="crosshair-legend" class="crosshair-legend"></div>
-                <div id="float-controls">
-                    <select id="float-symbol-select"></select>
-                    <select id="float-tf-select"><option value="M1">M1</option><option value="M5">M5</option><option value="M15">M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option><option value="D1">D1</option><option value="W1">W1</option><option value="MN1">MN</option></select>
-                    <button id="float-refresh" title="Force refresh candles">&#8635;</button>
-                    <button id="reset-zoom" title="Reset chart zoom">🔍</button>
-                </div>
-            </div>
-            <div class="splitter" id="splitter"></div>
-            <div class="details-frame" id="details-frame">
-                <div class="details-header">
-                    <button id="details-toggle" class="btn-toggle-single" style="flex:1; padding:0.5rem; font-size:0.9rem; font-weight:600; border:none; border-radius:6px; cursor:pointer;">📊 Open Positions</button>
-                </div>
-                <div class="details-inner">
-                    <div id="positions-view">
-                        <div class="panel"><h3>Open Positions</h3><div id="positions-table" class="sortable-table"></div></div>
-                        <div class="panel"><h3>Pending Orders</h3><div id="orders-table" class="sortable-table"></div></div>
-                    </div>
-                    <div id="news-view" style="display:none;">
-                        <div class="panel"><h3 id="news-detail-title">News Detail</h3><div id="news-detail-content" class="data-list"></div></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main>
-    <div id="balance-slider-modal" style="display:none; position:fixed; top:70px; right:20px; z-index:100; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:1.5rem; box-shadow:0 8px 24px rgba(0,0,0,0.5); min-width:280px;">
-        <h3 style="margin:0 0 0.5rem 0; font-size:1rem;">Adjust Balance (Simulation)</h3>
-        <p class="hint" style="margin:0 0 1rem 0; font-size:0.8rem;">Slide up = topup, down = withdraw. Account Detail stays live.</p>
-        <div style="display:flex; align-items:center; gap:1rem;">
-            <input type="range" id="balance-slider" min="-1000" max="1000" value="0" step="10" style="writing-mode: bt-lr; -webkit-appearance: slider-vertical; width: 40px; height: 200px;">
-            <div id="slider-values" style="font-family:monospace; font-size:0.85rem; flex:1;"></div>
+    <div class="panel" id="semi-panels">
+      <h3>Trade Setup</h3>
+      <label>MT4 Instance</label><select id="account-id-select" style="margin-bottom:0.5rem;"></select>
+      <label>Lot Size <span class="badge">Default: 0.01</span></label><input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
+      <label>Take Profit <span class="hint-inline">(drag line)</span></label><input type="number" id="take-profit" step="0.01" value="0.00">
+      <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label><input type="number" id="buy-limit" step="0.01" value="0.00">
+      <label>Target Profit ($)</label><input type="text" id="target-profit" readonly value="0.00" style="background:#1e293b;color:#10b981;font-weight:600;">
+      <label>Cushion <span id="cushion-display" style="color:var(--accent);font-weight:600;">10%</span></label>
+      <p class="hint">Lot resets to 0.01 after order placement.</p>
+      <div class="button-row"><button id="reset-lines" class="btn-secondary">↻ Setup</button><button id="place-order" class="btn-primary">Order+Monitor</button></div>
+    </div>
+    <div class="panel" id="auto-panels" hidden>
+      <h3>AI Strategy</h3>
+      <label>Base Lot Size</label><input type="number" id="strat-base-lot" step="0.01" min="0.01" value="0.01">
+      <label class="check"><input type="checkbox" id="strat-h1rsi" checked> H1 RSI Filter (50 EMA)</label>
+      <label class="check"><input type="checkbox" id="strat-dynamic-grid" checked> Dynamic Grid</label>
+      <button id="strat-save" class="btn-primary">Save Strategy</button>
+    </div>
+    <div class="panel" id="grid-settings-panel">
+      <h3>Grid Settings <span id="grid-symbol-label" style="font-size:0.85rem;color:var(--accent);"></span></h3>
+      <label>Base Lot Size (per symbol)</label><input type="number" id="strat-base-lot-grid" step="0.01" min="0.01" value="0.01">
+      <label>Equity Multiplier (per symbol)</label><input type="number" id="strat-equity-mult" step="100" min="100" value="2500">
+      <label>Grid Min (pts) - at 0% risk</label><input type="number" id="strat-grid-min" step="1" value="60">
+      <label>Grid Max (pts) - at 100% risk, last grid</label><input type="number" id="strat-grid-max" step="1" value="170">
+      <label>Target Profit Cushion (%)</label><input type="number" id="strat-safe-cushion" step="1" min="0" max="100" value="10">
+      <h4 style="margin-top:1rem;color:var(--accent);">Lookback Range (LR)</h4>
+      <label>LR Weeks (Y)</label><input type="number" id="strat-lr-weeks" step="1" value="4">
+      <label>Max % of LR (X)</label><input type="number" id="strat-atr-pct" step="1" value="85">
+      <div id="lr-display" style="margin-top:0.5rem;font-family:monospace;font-size:0.85rem;color:var(--accent);"></div>
+      <div id="max-price-display" style="margin-top:0.5rem;font-family:monospace;font-size:0.85rem;color:#10b981;"></div>
+      <button id="strat-save-grid" class="btn-primary">Save Grid Settings</button>
+    </div>
+    <div class="panel"><h3>Grid Distance Table</h3><div id="grid-table" class="data-list"></div></div>
+    <div class="panel" id="news-panel">
+      <h3>News Scan <span id="news-current-symbol" style="font-size:0.85rem;color:var(--accent);"></span></h3>
+      <button id="news-toggle" class="btn-toggle-single" style="width:100%;padding:0.75rem;font-size:1rem;font-weight:600;border:none;border-radius:6px;cursor:pointer;margin-bottom:0.5rem;">✅ News Enabled</button>
+      <label class="check"><input type="checkbox" id="news-tg"> Telegram Alerts</label>
+      <div id="news-config-body">
+        <label>Busy Schedule (min)</label><input type="number" id="news-busy" min="15" max="720" value="120">
+        <label>Quiet Schedule (min)</label><input type="number" id="news-quiet" min="15" max="720" value="240">
+        <label>Active Keywords (comma)</label><textarea id="news-active-kw" rows="2"></textarea>
+        <label>Inactive Keywords (comma)</label><textarea id="news-inactive-kw" rows="2"></textarea>
+        <label>Active RSS Feeds (one per line)</label><textarea id="news-active-feeds" rows="3"></textarea>
+        <label>Custom Keyword</label><input type="text" id="news-custom-kw" placeholder="e.g. Tariff">
+        <label>Custom RSS URL</label><input type="text" id="news-custom-feed" placeholder="https://...">
+        <div class="drawing-buttons"><button id="news-save" class="btn-draw">Save Config</button><button id="news-scan-now" class="btn-draw">Scan Now</button></div>
+      </div>
+    </div>
+    <div class="panel" id="semi-drawing">
+      <h3>Drawing Tools</h3>
+      <p class="hint" style="margin-top:0;margin-bottom:0.5rem;">Click a mode, then click on the chart to add points. Click 'Stop' when done.</p>
+      <div class="drawing-buttons"><button id="btn-draw-high" class="btn-draw">Draw High Trend</button><button id="btn-draw-low" class="btn-draw">Draw Low Trend</button><button id="btn-stop-draw" class="btn-stop inactive">Stop Drawing</button><button id="btn-clear-high" class="btn-clear">Clear High</button><button id="btn-clear-low" class="btn-clear">Clear Low</button></div>
+      <p id="draw-status" class="hint">Mode: Inactive</p>
+    </div>
+    <div class="panel" id="semi-patterns"><h3>Pattern Analysis · 16 types</h3><div id="patterns-list" class="data-list"></div></div>
+    <div class="panel"><h3>Colors</h3>
+      <div class="color-row"><span>Buy-Limit</span><input type="color" id="color-buy-limit" value="#06b6d4"></div>
+      <div class="color-row"><span>Take Profit</span><input type="color" id="color-tp" value="#eab308"></div>
+      <div class="color-row"><span>Support</span><input type="color" id="color-support" value="#8b5cf6"></div>
+      <div class="color-row"><span>Resistance</span><input type="color" id="color-resistance" value="#ec4899"></div>
+      <div class="color-row"><span>Focus Entry</span><input type="color" id="color-focus-entry" value="#22d3ee"></div>
+      <div class="color-row"><span>Focus TP</span><input type="color" id="color-focus-tp" value="#a3e635"></div>
+      <div class="color-row"><span>High Trend</span><input type="color" id="color-high-trend" value="#f97316"></div>
+      <div class="color-row"><span>Low Trend</span><input type="color" id="color-low-trend" value="#14b8a6"></div>
+    </div>
+  </aside>
+  <section class="main-area">
+    <div class="chart-frame" id="chart-frame">
+      <div id="chart"></div><div id="crosshair-legend" class="crosshair-legend"></div>
+      <div id="float-controls">
+        <select id="float-symbol-select"></select>
+        <select id="float-tf-select"><option value="M1">M1</option><option value="M5">M5</option><option value="M15">M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option><option value="D1">D1</option><option value="W1">W1</option><option value="MN1">MN</option></select>
+        <button id="float-refresh" title="Force refresh candles">↻</button>
+        <button id="reset-zoom" title="Reset chart zoom">🔍</button>
+      </div>
+    </div>
+    <div class="splitter" id="splitter"></div>
+    <div class="details-frame" id="details-frame">
+      <div class="details-header"><button id="details-toggle" class="btn-toggle-single" style="flex:1;padding:0.5rem;font-size:0.9rem;font-weight:600;border:none;border-radius:6px;cursor:pointer;">📊 Open Positions</button></div>
+      <div class="details-inner">
+        <div id="positions-view">
+          <div class="panel"><h3>Open Positions <span id="sim-pos-tag" style="color:#ef4444;font-size:0.8rem;display:none;">SIMULATED</span></h3><div id="positions-table" class="sortable-table"></div></div>
+          <div class="panel"><h3>Pending Orders</h3><div id="orders-table" class="sortable-table"></div></div>
         </div>
-        <button onclick="closeBalanceSlider()" style="margin-top:1rem; padding:0.5rem 1rem; width:100%; background:#3b82f6; color:#fff; border:none; border-radius:6px; cursor:pointer;">Close</button>
+        <div id="news-view" style="display:none;"><div class="panel"><h3 id="news-detail-title">News Detail</h3><div id="news-detail-content" class="data-list"></div></div></div>
+      </div>
     </div>
-    <script src="js/app.js?v=0.17.19"></script>
+  </section>
+</main>
+<script src="js/app.js?v=0.17.23"></script>
 </body>
 </html>

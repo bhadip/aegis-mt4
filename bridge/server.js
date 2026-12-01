@@ -216,6 +216,7 @@ function buildGridConfig(acct, symbol){
   const atrPct = s.atrPct !== undefined ? s.atrPct : modeState.strategy.atrPct;
   const equityMultiplier = s.equityMultiplier !== undefined ? s.equityMultiplier : modeState.strategy.equityMultiplier;
   const baseLot = s.baseLot !== undefined ? s.baseLot : modeState.strategy.baseLot;
+  const safeCushion = s.safeCushion !== undefined ? s.safeCushion : 10;
   const st = subdir ? readJsonIn(subdir, 'state_'+acct+'.json') : null;
   const equity = st ? st.equity : 3000;
   const cappedLot = Math.floor(equity / equityMultiplier) * 0.01;
@@ -299,7 +300,7 @@ app.get('/api/grid-config', (req, res) => {
 app.post('/api/grid-settings', (req, res) => {
   const {symbol} = req.body; if(!symbol) return res.status(400).json({error:'symbol required'});
   if(!gridSettings[symbol]) gridSettings[symbol] = {};
-  ['gridMin','gridMax','lrWeeks','atrPct','equityMultiplier','baseLot'].forEach(k => { if(req.body[k] !== undefined) gridSettings[symbol][k] = req.body[k]; });
+  ['gridMin','gridMax','lrWeeks','atrPct','equityMultiplier','baseLot','safeCushion'].forEach(k => { if(req.body[k] !== undefined) gridSettings[symbol][k] = req.body[k]; });
   saveJson('grid-settings.json', gridSettings);
   const accounts = discoverAccounts();
   for(const [acct, info] of accounts){ if(info.connected && symbolsFor(acct).includes(symbol)) buildGridConfig(acct, symbol); }

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.23] - 2026-11-30
+### Fixed
+- **Cushion logic**: cushion% = % of TP-BL range to REDUCE (half from each side). 0% = full profit (aggressive); 10% = range shrinks 10%; 100% = no profit. Chart BL/TP lines move live.
+- **Cushion per-symbol leak**: bridge whitelist now includes safeCushion; buildGridConfig returns it. Now saves/loads correctly per symbol.
+- **Trade on initial load**: loadPositions updates actualNumbers.trade immediately.
+- **Simulator**: side-by-side panel below Account Detail. Vertical Balance slider (Topup/Withdraw/Balance). Per-symbol price sliders. EA tag shows [SIMULATED] in red. Splitter auto-adjusts.
+- **Table formatting**: Entry/TP/SL/Price/Floating $ with thousand separators + 2 decimals, right-aligned. 'Current' renamed 'Price'.
+- **Clean rewrites** of app.js/index.html/style.css per SOP.
+- EA version 0.17.23 (version string only; recompile optional).
+
+# Changelog
+
 ## [0.17.22] - 2026-11-30
 ### Fixed
 - **Trade calculation**: Now correctly sums floating profits from /api/positions. Account Detail 'Trade' row shows actual total floating P/L.
