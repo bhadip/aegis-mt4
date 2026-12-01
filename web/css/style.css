@@ -329,5 +329,8 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .pos-tbl { table-layout: fixed; width: 100%; }
 .pos-tbl th,.pos-tbl td { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sim-changed { background:#f59e0b !important; color:#0f172a !important; font-weight:700 !important; border-radius:3px; }
-.sim-col, .sim-sym-unified { height:100%; display:flex; flex-direction:column; }
-.vslider { flex:1; min-height:60px; }
+
+#simulator-overlay { display:flex; flex-direction:column; }
+.sim-body-unified { flex:1; display:flex; gap:1rem; align-items:stretch; min-height:0; }
+.sim-col, .sim-sym-unified { flex:1; display:flex; flex-direction:column; align-items:center; gap:0.4rem; min-width:0; }
+.vslider { flex:1; min-height:60px; width:32px; writing-mode:vertical-lr; direction:rtl; -webkit-appearance:slider-vertical; appearance:slider-vertical; }
