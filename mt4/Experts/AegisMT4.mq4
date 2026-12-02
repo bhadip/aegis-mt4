@@ -21,7 +21,7 @@ int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
     Print("[AegisMT4 v0.17.25] Init. Account=",RealAccountId," Symbol=",Symbol());
-    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.24\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
+    WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.25\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
 void OnDeinit(const int r){ EventKillTimer(); }
@@ -44,7 +44,7 @@ string ReadFile(string fname){
 void OnTimer(){
     StateC+=InpPollMs; CandleC+=InpPollMs;
     HandleCommand(); HandleCandleReq();
-    if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); WriteDistances(); WriteLR(); WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.24\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}"); StateC=0; }
+    if(StateC>=InpStatePushMs){ WriteState(); WritePositions(); WriteOrders(); WriteDistances(); WriteLR(); WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.25\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}"); StateC=0; }
     if(CandleC>=InpCandlePushMs){ PushAllTFs(Symbol()); CandleC=0; }
 }
 
