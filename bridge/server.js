@@ -654,8 +654,7 @@ async function pollTelegramUpdates() {
                 sendTelegram('❌ Account ' + s.accountId + ' is monitoring-only.');
               } else {
                 const cmd = {
-                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'BUY_LIMIT',
-                  symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
+                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN', symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
                   status: 'PENDING', createdAt: Date.now()
                 };
                 const q = commandQueues.get(s.accountId) || [];
@@ -664,6 +663,11 @@ async function pollTelegramUpdates() {
                 pumpCommands();
                 s.status = 'EXECUTED';
                 sendTelegram('✅ Executed: ' + s.symbol + ' BL:' + s.bl.toFixed(2) + ' TP:' + s.tp.toFixed(2));
+                fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: {} })
+                });
               }
             }
           } else if (callbackData.startsWith('dismiss_')) {
@@ -672,6 +676,11 @@ async function pollTelegramUpdates() {
             if (s) {
               s.status = 'DISMISSED';
               sendTelegram('✋ Dismissed: ' + s.symbol + ' [' + s.accountId + ']');
+              fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: {} })
+              });
             }
           }
           fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
