@@ -17,7 +17,6 @@ app.use((err, req, res, next) => {
   if (req.path.startsWith('/api/')) { console.error('[API ERROR]', req.path, err.message); res.status(500).json({ error: err.message }); } else next(err);
 });
 
-const commandQueues = new Map();
 const suggestions = [];
 const alerts = [];
 let modeState = { mode: 'ai_assist', strategy: { name: 'default', baseLot: 0.01, equityMultiplier: 2500, athThreshold: 0.15, h1RSIFilter: true, minH1RSI: 30, basketClose: false, dynamicGrid: true, gridMin: 60, gridMax: 170, tpMin: 10, tpMax: 100, tier1Mult: 0.60, tpStep: 0.20, tpMaxMult: 1.40, engineRunning: false, lrWeeks: 4, atrPct: 85 } };
@@ -406,6 +405,133 @@ async function eventAlertTick(){await refreshEventsCache();if(!newsConfig.telegr
 setInterval(eventAlertTick,60000);eventAlertTick();
 
 
+
+
+// ===== Command Result Reader =====
+function checkCommandResults() {
+  const accounts = discoverAccounts();
+  for (const [accountId, info] of Object.entries(accounts)) {
+    if (!info.connected) continue;
+    const subdir = getInstanceForAccount(accountId);
+    if (!subdir) continue;
+    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    if (fs.existsSync(resultFile)) {
+      try {
+        const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        if (!raw) { fs.unlinkSync(resultFile); continue; }
+        const result = JSON.parse(raw);
+        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
+        if (result.ticket && result.ticket > 0) {
+          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        } else if (result.error) {
+          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+        }
+        fs.unlinkSync(resultFile);
+      } catch(e) {
+        console.error('[RESULT] Read failed:', e.message);
+      }
+    }
+  }
+}
+setInterval(checkCommandResults, 3000);
+
+
+
+// ===== Command Result Reader =====
+function checkCommandResults() {
+  const accounts = discoverAccounts();
+  for (const [accountId, info] of Object.entries(accounts)) {
+    if (!info.connected) continue;
+    const subdir = getInstanceForAccount(accountId);
+    if (!subdir) continue;
+    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    if (fs.existsSync(resultFile)) {
+      try {
+        const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        if (!raw) { fs.unlinkSync(resultFile); continue; }
+        const result = JSON.parse(raw);
+        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
+        if (result.ticket && result.ticket > 0) {
+          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        } else if (result.error) {
+          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+        }
+        fs.unlinkSync(resultFile);
+      } catch(e) {
+        console.error('[RESULT] Read failed:', e.message);
+      }
+    }
+  }
+}
+setInterval(checkCommandResults, 3000);
+
+
+// ===== Command Queue Processor =====
+const commandQueues = new Map();
+function pumpCommands() {
+  console.log('[PUMP] Called. Queues:', Array.from(commandQueues.entries()).map(([a,q])=>a+':'+q.length).join(', '));
+  for (const [accountId, queue] of commandQueues.entries()) {
+    if (queue.length === 0) continue;
+    const subdir = getInstanceForAccount(accountId);
+    if (!subdir) { console.log('[PUMP] No instance for', accountId); continue; }
+    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    if (!fs.existsSync(mql4Files)) {
+      console.log('[PUMP] MQL4/Files missing at', mql4Files, '- creating');
+      fs.mkdirSync(mql4Files, { recursive: true });
+    }
+    const cmdFile = path.join(mql4Files, 'command_' + accountId + '.json');
+    const cmd = queue.shift();
+    const eaCmd = {
+      action: 'OPEN',
+      id: cmd.id || String(Date.now()),
+      symbol: cmd.symbol,
+      type: 'BUY',
+      lots: cmd.lots,
+      sl: cmd.sl || 0,
+      tp: cmd.tp
+    };
+    try {
+      fs.writeFileSync(cmdFile, JSON.stringify(eaCmd, null, 2));
+      console.log('[PUMP] Wrote', cmdFile);
+      console.log('[PUMP] Content:', JSON.stringify(eaCmd));
+    } catch(e) {
+      console.error('[PUMP] Write failed:', e.message);
+      queue.unshift(cmd);
+    }
+  }
+}
+
+// ===== Command Result Reader =====
+function checkCommandResults() {
+  const accounts = discoverAccounts();
+  for (const [accountId, info] of Object.entries(accounts)) {
+    if (!info.connected) continue;
+    const subdir = getInstanceForAccount(accountId);
+    if (!subdir) continue;
+    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    if (fs.existsSync(resultFile)) {
+      try {
+        const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        if (!raw) { fs.unlinkSync(resultFile); continue; }
+        const result = JSON.parse(raw);
+        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
+        if (result.ticket && result.ticket > 0) {
+          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        } else if (result.error) {
+          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+        }
+        fs.unlinkSync(resultFile);
+      } catch(e) {
+        console.error('[RESULT] Read failed:', e.message);
+      }
+    }
+  }
+}
+setInterval(checkCommandResults, 3000);
+
 // ===== Suggestion Engine (v0.18.10) =====
 const SUGGESTIONS = [];
 const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
@@ -619,6 +745,9 @@ app.post('/api/suggestions/:id/execute', (req, res) => {
   q.push(cmd);
   commandQueues.set(s.accountId, q);
   pumpCommands();
+  pumpCommands();
+  pumpCommands();
+  pumpCommands();
   s.status = 'EXECUTED';
   res.json({ status: 'queued', command: cmd });
 });
@@ -660,6 +789,9 @@ async function pollTelegramUpdates() {
                 const q = commandQueues.get(s.accountId) || [];
                 q.push(cmd);
                 commandQueues.set(s.accountId, q);
+  pumpCommands();
+  pumpCommands();
+  pumpCommands();
                 pumpCommands();
                 s.status = 'EXECUTED';
                 console.log('[EXECUTE] Processing suggestion', s.id, 'for account', s.accountId);
