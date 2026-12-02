@@ -414,9 +414,8 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
-    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
-    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    const dir = '/app/bridge/ea_files/' + subdir;
+    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
@@ -429,9 +428,7 @@ function checkCommandResults() {
           sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
         }
         fs.unlinkSync(resultFile);
-      } catch(e) {
-        console.error('[RESULT] Read failed:', e.message);
-      }
+      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
 }
@@ -446,9 +443,8 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
-    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
-    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    const dir = '/app/bridge/ea_files/' + subdir;
+    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
@@ -461,9 +457,7 @@ function checkCommandResults() {
           sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
         }
         fs.unlinkSync(resultFile);
-      } catch(e) {
-        console.error('[RESULT] Read failed:', e.message);
-      }
+      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
 }
@@ -487,22 +481,20 @@ function resolveFilesDir(subdir, accountId) {
 function pumpCommands() {
   for (const [accountId, queue] of commandQueues.entries()) {
     if (queue.length === 0) continue;
-    const subdir = getInstanceForAccount(accountId);
-    if (!subdir) { console.log('[PUMP] No instance for', accountId); continue; }
-    const filesDir = resolveFilesDir(subdir, accountId);
-    if (!filesDir) { console.log('[PUMP] Cannot resolve Files dir for', accountId, 'subdir=', subdir); continue; }
+    const subdir = getInstanceForAccount(accountId); // e.g., 'fct'
+    if (!subdir) { console.log('[PUMP] No subdir for', accountId); continue; }
     const cmd = queue.shift();
     const eaCmd = {
       action: 'OPEN', id: cmd.id || String(Date.now()),
       symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, sl: cmd.sl || 0, tp: cmd.tp
     };
-    const cmdFile = path.join(filesDir, 'command_' + accountId + '.json');
+    // Write to the same directory where state files live
+    const dir = '/app/bridge/ea_files/' + subdir;
+    const cmdFile = path.join(dir, 'command_' + accountId + '.json');
     try {
-      // Atomic write: write to temp file, then rename. Prevents EA from reading partial file.
-      const tmpFile = cmdFile + '.tmp';
-      fs.writeFileSync(tmpFile, JSON.stringify(eaCmd, null, 2), { mode: 0o666 }); // 0o666 = rw-rw-rw- (MT4 user 911 can read)
-      fs.renameSync(tmpFile, cmdFile);
-      console.log('[PUMP] Wrote', cmdFile, '=>', JSON.stringify(eaCmd));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(cmdFile, JSON.stringify(eaCmd, null, 2), { mode: 0o666 });
+      console.log('[PUMP] Wrote', cmdFile);
     } catch(e) {
       console.error('[PUMP] Write failed:', e.message);
       queue.unshift(cmd);
@@ -515,23 +507,21 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    // Read command result from MT4 container
-    const mt4FilesPath = '/config/.wine/drive_c/Program Files (x86)/MetaTrader 4 - ' + subdir.toUpperCase() + '/MQL4/Files/command_result_' + accountId + '.json';
-    const dockerCmd = `docker exec mt4-desktop cat '${mt4FilesPath}' 2>/dev/null || echo ''`;
-    try {
-      const raw = require('child_process').execSync(dockerCmd, { encoding: 'utf8', timeout: 5000 }).trim();
-      if (!raw) continue;
-      const result = JSON.parse(raw);
-      console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-      if (result.ticket && result.ticket > 0) {
-        sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
-      } else if (result.error) {
-        sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
-      }
-      // Delete the result file
-      require('child_process').execSync(`docker exec mt4-desktop rm -f '${mt4FilesPath}'`, { timeout: 5000 });
-    } catch(e) {
-      if (!e.message.includes('No such file')) console.error('[RESULT] Read failed:', e.message);
+    const dir = '/app/bridge/ea_files/' + subdir;
+    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
+    if (fs.existsSync(resultFile)) {
+      try {
+        const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        if (!raw) { fs.unlinkSync(resultFile); continue; }
+        const result = JSON.parse(raw);
+        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
+        if (result.ticket && result.ticket > 0) {
+          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        } else if (result.error) {
+          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+        }
+        fs.unlinkSync(resultFile);
+      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
 }
@@ -838,29 +828,39 @@ setInterval(pollTelegramUpdates, 3000);
 
 // Check for command results from EA
 function checkCommandResults() {
-  for (const [accountId, info] of Object.entries(discoverAccounts())) {
+  const accounts = discoverAccounts();
+  for (const [accountId, info] of Object.entries(accounts)) {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const mql4Files = path.join(subdir, 'MQL4', 'Files');
-    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    const dir = '/app/bridge/ea_files/' + subdir;
+    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
-        const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
-        console.log('[COMMAND RESULT] Account', accountId, ':', JSON.stringify(result));
+        const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        if (!raw) { fs.unlinkSync(resultFile); continue; }
+        const result = JSON.parse(raw);
+        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
         if (result.ticket && result.ticket > 0) {
           sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
         } else if (result.error) {
           sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
         }
         fs.unlinkSync(resultFile);
-      } catch(e) {
-        console.error('[COMMAND RESULT] Failed to read:', e.message);
-      }
+      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
 }
 setInterval(checkCommandResults, 5000);
+
+app.get('/api/test-file', (req, res) => {
+  const dir = '/app/bridge/ea_files/fct';
+  fs.mkdirSync(dir, { recursive: true });
+  const testFile = path.join(dir, 'test_sync.txt');
+  fs.writeFileSync(testFile, 'Bridge-to-MT4 volume test at ' + new Date().toISOString(), { mode: 0o666 });
+  console.log('[TEST] Wrote', testFile);
+  res.json({ wrote: testFile });
+});
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
