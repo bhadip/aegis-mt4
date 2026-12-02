@@ -515,22 +515,23 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const filesDir = resolveFilesDir(subdir, accountId);
-    if (!filesDir) continue;
-    const resultFile = path.join(filesDir, 'command_result_' + accountId + '.json');
-    if (fs.existsSync(resultFile)) {
-      try {
-        const raw = fs.readFileSync(resultFile, 'utf8').trim();
-        if (!raw) { fs.unlinkSync(resultFile); continue; }
-        const result = JSON.parse(raw);
-        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-        if (result.ticket && result.ticket > 0) {
-          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
-        } else if (result.error) {
-          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
-        }
-        fs.unlinkSync(resultFile);
-      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
+    // Read command result from MT4 container
+    const mt4FilesPath = '/config/.wine/drive_c/Program Files (x86)/MetaTrader 4 - ' + subdir.toUpperCase() + '/MQL4/Files/command_result_' + accountId + '.json';
+    const dockerCmd = `docker exec mt4-desktop cat '${mt4FilesPath}' 2>/dev/null || echo ''`;
+    try {
+      const raw = require('child_process').execSync(dockerCmd, { encoding: 'utf8', timeout: 5000 }).trim();
+      if (!raw) continue;
+      const result = JSON.parse(raw);
+      console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
+      if (result.ticket && result.ticket > 0) {
+        sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+      } else if (result.error) {
+        sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+      }
+      // Delete the result file
+      require('child_process').execSync(`docker exec mt4-desktop rm -f '${mt4FilesPath}'`, { timeout: 5000 });
+    } catch(e) {
+      if (!e.message.includes('No such file')) console.error('[RESULT] Read failed:', e.message);
     }
   }
 }
