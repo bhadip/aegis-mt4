@@ -436,7 +436,7 @@ function pumpCommands() {
     const cmd = queue.shift();
     const eaCmd = {
       action: 'OPEN', id: cmd.id || String(Date.now()),
-      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, sl: cmd.sl || 0, tp: cmd.tp
+      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, price: cmd.price || 0, sl: cmd.sl || 0, tp: cmd.tp
     };
     // Write to the same directory where state files live
     const dir = '/app/bridge/ea_files/' + subdir;
@@ -467,6 +467,9 @@ function checkCommandResults() {
     const dir = '/app/bridge/ea_files/' + subdir;
     const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
     console.log('[RESULT-CHECK] Checking', resultFile, 'exists:', fs.existsSync(resultFile));
+    if (fs.existsSync(resultFile)) {
+      console.log('[RESULT-CHECK] File size:', fs.statSync(resultFile).size);
+    }
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
