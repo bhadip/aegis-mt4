@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.17.25    |
+//|                                  Aegis Trading System v0.17.26    |
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version    "0.17.25"
+#property version    "0.17.26"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -20,7 +20,7 @@ string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.17.25] Init. Account=",RealAccountId," Symbol=",Symbol());
+    Print("[AegisMT4 v0.17.26] Init. Account=",RealAccountId," Symbol=",Symbol());
     WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.24\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
@@ -51,9 +51,9 @@ void OnTimer(){
 void PushAllTFs(string symbol){ int total=0; for(int i=0;i<9;i++) total+=PushCandles(symbol,TFs[i],300); if(total>0) Print("[AegisMT4] Wrote all TFs for ",symbol," (",total," bars)"); }
 
 void HandleCommand(){
-    string f = "command_"+RealAccountId+".json";
-    string c = ReadFile(f); if(c=="") return;
-    Print("[AegisMT4 v0.17.25] CMD received: "+c);
+    f = "command_"+RealAccountId+".json";
+    c = ReadFile(f); if(c=="") return;
+    Print("[AegisMT4 v0.17.26] CMD received: "+c);
     string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
     if(action=="OPEN"){
         string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
