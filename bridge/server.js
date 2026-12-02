@@ -414,7 +414,8 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
+    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
     const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
@@ -445,7 +446,8 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
+    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
     const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
@@ -476,7 +478,9 @@ function pumpCommands() {
     if (queue.length === 0) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) { console.log('[PUMP] No instance for', accountId); continue; }
-    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    // subdir may be relative (e.g., 'fct') or absolute. Resolve to absolute.
+    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
+    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
     if (!fs.existsSync(mql4Files)) {
       console.log('[PUMP] MQL4/Files missing at', mql4Files, '- creating');
       fs.mkdirSync(mql4Files, { recursive: true });
@@ -510,7 +514,8 @@ function checkCommandResults() {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
+    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
     const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
