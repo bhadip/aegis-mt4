@@ -4,7 +4,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version "1.35"
+#property version "0.18.36"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -76,6 +76,20 @@ void HandleCommand(){
             double pts=nearest/Point;
             if(pts < minDist){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":102,\"msg\":\"Grid distance\"}"); Print("[AegisMT4] CMD REJECT Grid distance id="+id); FileDelete(f,0); return; }
         }
+        
+        double lr=ReadLR(symbol);
+        double entryPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_BID);
+        if(lr>0){ double thr=lr*InpATRPct/100.0; double ath=ReadLRATH(symbol); if(ath>0 && entryPrice > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); Print("[AegisMT4] CMD REJECT LR% breach id="+id); FileDelete(f,0); return; } }
+        
+        int orderType = (cmdPrice > 0) ? OP_BUYLIMIT : OP_BUY;
+        double execPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_ASK);
+        int ticket=OrderSend(symbol,orderType,lots,NormalizeDouble(execPrice,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
+        int err=GetLastError();
+        WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
+        Print("[AegisMT4] OPEN ticket=",ticket," err=",err," type=",orderType," price=",execPrice);
+    }
+    FileDelete(f,0);
+}
         
         double lr=ReadLR(symbol);
         double entryPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_BID);
