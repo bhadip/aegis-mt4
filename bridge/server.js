@@ -408,60 +408,10 @@ setInterval(eventAlertTick,60000);eventAlertTick();
 
 
 // ===== Command Result Reader =====
-function checkCommandResults() {
-  const accounts = discoverAccounts();
-  for (const [accountId, info] of Object.entries(accounts)) {
-    if (!info.connected) continue;
-    const subdir = getInstanceForAccount(accountId);
-    if (!subdir) continue;
-    const dir = '/app/bridge/ea_files/' + subdir;
-    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
-    if (fs.existsSync(resultFile)) {
-      try {
-        const raw = fs.readFileSync(resultFile, 'utf8').trim();
-        if (!raw) { fs.unlinkSync(resultFile); continue; }
-        const result = JSON.parse(raw);
-        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-        if (result.ticket && result.ticket > 0) {
-          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
-        } else if (result.error) {
-          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
-        }
-        fs.unlinkSync(resultFile);
-      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
-    }
-  }
-}
-setInterval(checkCommandResults, 3000);
 
 
 
 // ===== Command Result Reader =====
-function checkCommandResults() {
-  const accounts = discoverAccounts();
-  for (const [accountId, info] of Object.entries(accounts)) {
-    if (!info.connected) continue;
-    const subdir = getInstanceForAccount(accountId);
-    if (!subdir) continue;
-    const dir = '/app/bridge/ea_files/' + subdir;
-    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
-    if (fs.existsSync(resultFile)) {
-      try {
-        const raw = fs.readFileSync(resultFile, 'utf8').trim();
-        if (!raw) { fs.unlinkSync(resultFile); continue; }
-        const result = JSON.parse(raw);
-        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-        if (result.ticket && result.ticket > 0) {
-          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
-        } else if (result.error) {
-          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
-        }
-        fs.unlinkSync(resultFile);
-      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
-    }
-  }
-}
-setInterval(checkCommandResults, 3000);
 
 
 
@@ -501,6 +451,8 @@ function pumpCommands() {
     }
   }
 }
+
+
 function checkCommandResults() {
   const accounts = discoverAccounts();
   for (const [accountId, info] of Object.entries(accounts)) {
@@ -827,31 +779,6 @@ async function pollTelegramUpdates() {
 setInterval(pollTelegramUpdates, 3000);
 
 // Check for command results from EA
-function checkCommandResults() {
-  const accounts = discoverAccounts();
-  for (const [accountId, info] of Object.entries(accounts)) {
-    if (!info.connected) continue;
-    const subdir = getInstanceForAccount(accountId);
-    if (!subdir) continue;
-    const dir = '/app/bridge/ea_files/' + subdir;
-    const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
-    if (fs.existsSync(resultFile)) {
-      try {
-        const raw = fs.readFileSync(resultFile, 'utf8').trim();
-        if (!raw) { fs.unlinkSync(resultFile); continue; }
-        const result = JSON.parse(raw);
-        console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-        if (result.ticket && result.ticket > 0) {
-          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
-        } else if (result.error) {
-          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
-        }
-        fs.unlinkSync(resultFile);
-      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
-    }
-  }
-}
-setInterval(checkCommandResults, 5000);
 
 app.get('/api/test-file', (req, res) => {
   const dir = '/app/bridge/ea_files/fct';
