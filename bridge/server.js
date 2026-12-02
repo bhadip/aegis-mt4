@@ -470,53 +470,59 @@ function checkCommandResults() {
 setInterval(checkCommandResults, 3000);
 
 
-// ===== Command Queue Processor =====
+
+
+// ===== Command Queue Processor (auto-detect Files dir) =====
 const commandQueues = new Map();
+function resolveFilesDir(subdir, accountId) {
+  // The EA writes state_/candles_/grid_config_ files into its MQL4/Files.
+  // Probe for the state file to find the real dir the bridge can read/write.
+  const probe = 'state_' + accountId + '.json';
+  const cands = [
+    path.join(subdir, probe),
+    path.join(subdir, 'MQL4', 'Files', probe),
+    path.resolve(process.cwd(), subdir, probe),
+    path.resolve(process.cwd(), subdir, 'MQL4', 'Files', probe)
+  ];
+  for (const c of cands) {
+    if (fs.existsSync(c)) return path.dirname(c);
+  }
+  // Fallback: dir that already holds a candles file
+  const c2 = path.join(subdir, 'candles_' + accountId + '_XAUUSD_M15.json');
+  if (fs.existsSync(c2)) return path.dirname(c2);
+  return null;
+}
 function pumpCommands() {
-  console.log('[PUMP] Called. Queues:', Array.from(commandQueues.entries()).map(([a,q])=>a+':'+q.length).join(', '));
   for (const [accountId, queue] of commandQueues.entries()) {
     if (queue.length === 0) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) { console.log('[PUMP] No instance for', accountId); continue; }
-    // subdir may be relative (e.g., 'fct') or absolute. Resolve to absolute.
-    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
-    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
-    if (!fs.existsSync(mql4Files)) {
-      console.log('[PUMP] MQL4/Files missing at', mql4Files, '- creating');
-      fs.mkdirSync(mql4Files, { recursive: true });
-    }
-    const cmdFile = path.join(mql4Files, 'command_' + accountId + '.json');
+    const filesDir = resolveFilesDir(subdir, accountId);
+    if (!filesDir) { console.log('[PUMP] Cannot resolve Files dir for', accountId, 'subdir=', subdir); continue; }
     const cmd = queue.shift();
     const eaCmd = {
-      action: 'OPEN',
-      id: cmd.id || String(Date.now()),
-      symbol: cmd.symbol,
-      type: 'BUY',
-      lots: cmd.lots,
-      sl: cmd.sl || 0,
-      tp: cmd.tp
+      action: 'OPEN', id: cmd.id || String(Date.now()),
+      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, sl: cmd.sl || 0, tp: cmd.tp
     };
+    const cmdFile = path.join(filesDir, 'command_' + accountId + '.json');
     try {
       fs.writeFileSync(cmdFile, JSON.stringify(eaCmd, null, 2));
-      console.log('[PUMP] Wrote', cmdFile);
-      console.log('[PUMP] Content:', JSON.stringify(eaCmd));
+      console.log('[PUMP] Wrote', cmdFile, '=>', JSON.stringify(eaCmd));
     } catch(e) {
       console.error('[PUMP] Write failed:', e.message);
       queue.unshift(cmd);
     }
   }
 }
-
-// ===== Command Result Reader =====
 function checkCommandResults() {
   const accounts = discoverAccounts();
   for (const [accountId, info] of Object.entries(accounts)) {
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
     if (!subdir) continue;
-    const absSubdir = path.isAbsolute(subdir) ? subdir : path.resolve(process.cwd(), subdir);
-    const mql4Files = path.join(absSubdir, 'MQL4', 'Files');
-    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    const filesDir = resolveFilesDir(subdir, accountId);
+    if (!filesDir) continue;
+    const resultFile = path.join(filesDir, 'command_result_' + accountId + '.json');
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
@@ -529,9 +535,7 @@ function checkCommandResults() {
           sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
         }
         fs.unlinkSync(resultFile);
-      } catch(e) {
-        console.error('[RESULT] Read failed:', e.message);
-      }
+      } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
 }
