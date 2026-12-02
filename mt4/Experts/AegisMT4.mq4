@@ -52,7 +52,7 @@ void PushAllTFs(string symbol){ int total=0; for(int i=0;i<9;i++) total+=PushCan
 
 void HandleCommand(){
     string f = "command_"+RealAccountId+".json";
-    string c = ReadFile(f); if(c=="") return;
+    string c = ReadFile(f); if(c=="") return; Print("[AegisMT4] CMD received: "+c);
     string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
     if(action=="OPEN"){
         string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
@@ -76,7 +76,7 @@ void HandleCommand(){
         double price=MarketInfo(symbol,MODE_ASK);
         int ticket=OrderSend(symbol,OP_BUY,lots,NormalizeDouble(price,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
         int err=GetLastError();
-        WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
+        string _res="{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+\"}\"; WriteAtomic(\"command_result_\"+RealAccountId+\".json\",_res); Print("[AegisMT4] CMD RESULT: "+_res);
         Print("[AegisMT4] OPEN ticket=",ticket," err=",err);
     }
     FileDelete(f,0);

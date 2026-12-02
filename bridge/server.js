@@ -805,6 +805,17 @@ app.get('/api/test-result-check', (req, res) => {
   checkCommandResults();
   res.json({ triggered: true });
 });
+
+app.get('/api/diag-result', (req, res) => {
+  const dir='/app/bridge/ea_files/fct';
+  const f=path.join(dir,'command_result_502575282.json');
+  const payload={id:'DIAG',ticket:55555,error:0};
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(f,JSON.stringify(payload));
+  const seen=fs.existsSync(f);
+  const raw=seen?fs.readFileSync(f,'utf8'):null;
+  res.json({path:f, seenByBridgeFs:seen, raw});
+});
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
