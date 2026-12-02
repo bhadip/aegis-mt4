@@ -654,8 +654,8 @@ async function pollTelegramUpdates() {
                 sendTelegram('❌ Account ' + s.accountId + ' is monitoring-only.');
               } else {
                 const cmd = {
-                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN',
-                  symbol: s.symbol, type: 'BUY', lots: s.lots, sl: s.sl, tp: s.tp,
+                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'BUY_LIMIT',
+                  symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
                   status: 'PENDING', createdAt: Date.now()
                 };
                 const q = commandQueues.get(s.accountId) || [];
