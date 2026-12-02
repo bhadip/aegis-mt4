@@ -64,7 +64,7 @@ function getInstanceForAccount(acct){
   for(const subdir of getSubdirs()){ if(fs.existsSync(path.join(EA_DIR,subdir,'state_'+acct+'.json'))) return subdir; }
   return null;
 }
-function discoverAccountsSafe(){
+function discoverAccounts(){
   let configChanged = false; const out = new Map(); const STALE_MS = 5 * 60 * 1000;
   for(const subdir of getSubdirs()){
     for(const f of listFilesIn(subdir)){
@@ -82,20 +82,6 @@ function discoverAccountsSafe(){
   for(const [acct, cfg] of Object.entries(accountConfig.accounts||{})){ if(!out.has(acct)) out.set(acct, { connected: false, instance: cfg.instance || getInstanceForAccount(acct) }); }
   return out;
 }
-
-const _origDiscoverAccounts = discoverAccounts;
-function discoverAccountsSafe(){
-  let m = _origDiscoverAccounts();
-  try { if (m && (m.length===0 || (m.size && m.size===0))) {
-    m = new Map();
-    for (const [acct,cfg] of Object.entries(accountConfig.accounts||{})) {
-      const subdir = getInstanceForAccount(acct);
-      m.set(acct, { connected: !!subdir, tradeable: cfg.tradeable !== false });
-    }
-    console.log('[DISCOVER] fallback to accountConfig, accounts=', Array.from(m.keys()));
-  } } catch(e){}
-  return m;
-}
 function symbolsFor(acct){
   const syms = new Set(); const subdir = getInstanceForAccount(acct); if(!subdir) return [];
   for(const f of listFilesIn(subdir)){
@@ -105,7 +91,7 @@ function symbolsFor(acct){
 function serverOffset(acct){ const subdir = getInstanceForAccount(acct); if(!subdir) return 0; const st = readJsonIn(subdir, 'state_'+acct+'.json'); return (st && typeof st.serverOffset==='number') ? st.serverOffset : 0; }
 
 function pumpCommands(){
-  const accounts = discoverAccountsSafe();
+  const accounts = discoverAccounts();
   for(const [acct, info] of accounts){
     if(!info.connected) continue; const subdir = getInstanceForAccount(acct); if(!subdir) continue;
     const cfg = accountConfig.accounts[acct] || {}; if(cfg.tradeable === false) continue;
@@ -256,7 +242,7 @@ function buildGridConfig(acct, symbol){
   return result;
 }
 function updateGridConfigs(){
-  const accounts = discoverAccountsSafe();
+  const accounts = discoverAccounts();
   for(const [acct, info] of accounts){
     if(!info.connected) continue;
     const syms = symbolsFor(acct);
@@ -272,7 +258,7 @@ function pushAlert(a){ if(a.type==='news') return; a.id = Date.now().toString()+
 // ---- Margin Alerts ----
 function checkMarginAlerts(){
   if(!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
-  const accounts = discoverAccountsSafe();
+  const accounts = discoverAccounts();
   for(const [acct, info] of accounts){
     if(!info.connected) continue; const subdir = getInstanceForAccount(acct); if(!subdir) continue;
     const st = readJsonIn(subdir, 'state_'+acct+'.json'); if(!st) continue;
@@ -295,7 +281,7 @@ app.get('/api/ea-versions', (req, res) => {
   res.json(eaVersions);
 });
 app.get('/api/accounts', (req, res) => {
-  const discovered = discoverAccountsSafe(); const out = [];
+  const discovered = discoverAccounts(); const out = [];
   for(const [acct, info] of discovered){ const cfg = accountConfig.accounts[acct] || {}; out.push({ id: acct, name: cfg.name || acct, tradeable: cfg.tradeable !== false, connected: info.connected, instance: info.instance, engineRunning: cfg.engineRunning || false, eaVersion: eaVersions[acct] || 'unknown' }); }
   res.json(out);
 });
@@ -331,7 +317,7 @@ app.post('/api/grid-settings', (req, res) => {
   ['gridMin','gridMax','lrWeeks','atrPct','equityMultiplier','baseLot','safeCushion'].forEach(k => { if(req.body[k] !== undefined) gridSettings[symbol][k] = req.body[k]; });
   saveJson('grid-settings.json', gridSettings);
   saveJson('grid-settings.json', gridSettings);
-  const accounts = discoverAccountsSafe();
+  const accounts = discoverAccounts();
   for(const [acct, info] of accounts){ if(info.connected && symbolsFor(acct).includes(symbol)) buildGridConfig(acct, symbol); }
   res.json({success:true, gridSettings});
 });
@@ -450,7 +436,7 @@ function pumpCommands() {
     const cmd = queue.shift();
     const eaCmd = {
       action: 'OPEN', id: cmd.id || String(Date.now()),
-      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, price: cmd.price || 0, sl: cmd.sl || 0, tp: cmd.tp
+      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, sl: cmd.sl || 0, tp: cmd.tp
     };
     // Write to the same directory where state files live
     const dir = '/app/bridge/ea_files/' + subdir;
@@ -469,7 +455,7 @@ function pumpCommands() {
 
 function checkCommandResults() {
   console.log('[RESULT-CHECK] Starting...');
-  // Use accountConfig.accounts instead of discoverAccountsSafe() which returns empty
+  // Use accountConfig.accounts instead of discoverAccounts() which returns empty
   const accounts = accountConfig.accounts || {};
   console.log('[RESULT-CHECK] Accounts from config:', Object.keys(accounts));
   for (const accountId of Object.keys(accounts)) {
@@ -481,9 +467,6 @@ function checkCommandResults() {
     const dir = '/app/bridge/ea_files/' + subdir;
     const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
     console.log('[RESULT-CHECK] Checking', resultFile, 'exists:', fs.existsSync(resultFile));
-    if (fs.existsSync(resultFile)) {
-      console.log('[RESULT-CHECK] File size:', fs.statSync(resultFile).size);
-    }
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
@@ -597,15 +580,6 @@ function checkGates(accountId, symbol, bias, trigger) {
   const positions = mergeFiles('positions_', accountId);
   const maxPositions = Math.max(1, Math.floor(cappedLot / 0.01));
   if (positions.length >= maxPositions) return { pass: false, reason: 'Max positions ' + maxPositions + ' reached' };
-  // LR% gate: check if trigger level is within ATR% of ATH
-  const lrData = readJsonIn(subdir, 'lr_' + accountId + '_' + symbol + '.json');
-  if (lrData && lrData.lr && lrData.ath) {
-    const thr = lrData.lr * (InpATRPct || 10) / 100.0;
-    const cur = bias.lastClose;
-    if (cur > lrData.ath - thr) {
-      return { pass: false, reason: 'LR% breach (cur=' + cur.toFixed(2) + ' > ath-thr=' + (lrData.ath-thr).toFixed(2) + ')' };
-    }
-  }
   return { pass: true, maxPositions: maxPositions, currentPositions: positions.length };
 }
 
@@ -632,7 +606,7 @@ function generateSuggestion(accountId, symbol, bias, trigger, gates) {
 }
 
 async function suggestionTick() {
-  const accounts = discoverAccountsSafe();
+  const accounts = discoverAccounts();
   for (const [acct, info] of accounts) {
     if (!info.connected) continue;
     const cfg = accountConfig.accounts[acct] || {};
@@ -678,7 +652,7 @@ app.post('/api/suggestions/trigger', async (req, res) => {
   await suggestionTick();
   let pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
   if (force && pending.length === 0) {
-    const accounts = discoverAccountsSafe();
+    const accounts = discoverAccounts();
     let made = null;
     for (const [acct, info] of accounts) {
       if (!info.connected) continue;

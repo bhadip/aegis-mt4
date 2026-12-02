@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                                   AegisMT4.mq4   |
-//|                                  Aegis Trading System v0.17.27    |
+//|                                  Aegis Trading System v0.17.28    |
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version    "0.17.27"
+#property version    "0.17.28"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -20,7 +20,7 @@ string TFs[9] = {"M1","M5","M15","M30","H1","H4","D1","W1","MN1"};
 int OnInit(){
     RealAccountId = IntegerToString(AccountNumber());
     EventSetMillisecondTimer((uint)InpPollMs);
-    Print("[AegisMT4 v0.17.27] Init. Account=",RealAccountId," Symbol=",Symbol());
+    Print("[AegisMT4 v0.17.28] Init. Account=",RealAccountId," Symbol=",Symbol());
     WriteAtomic("version_"+RealAccountId+".json", "{\"version\":\"0.17.24\",\"accountId\":\""+RealAccountId+"\",\"symbol\":\""+Symbol()+"\"}");
     return(INIT_SUCCEEDED);
 }
@@ -51,21 +51,16 @@ void OnTimer(){
 void PushAllTFs(string symbol){ int total=0; for(int i=0;i<9;i++) total+=PushCandles(symbol,TFs[i],300); if(total>0) Print("[AegisMT4] Wrote all TFs for ",symbol," (",total," bars)"); }
 
 void HandleCommand(){
-    f = "command_"+RealAccountId+".json";
-    c = ReadFile(f); if(c=="") return;
-    Print("[AegisMT4 v0.17.27] CMD received: "+c);
+    string f = "command_"+RealAccountId+".json";
+    string c = ReadFile(f); if(c=="") return; Print("[AegisMT4] CMD received: "+c);
     string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
     if(action=="OPEN"){
         string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
         double lots=StrToDouble(ExtractJsonString(c,"lots")); double sl=StrToDouble(ExtractJsonString(c,"sl")); double tp=StrToDouble(ExtractJsonString(c,"tp"));
-        double limPrice=StrToDouble(ExtractJsonString(c,"price"));
-        
         if(type!="BUY"){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":100,\"msg\":\"LONG ONLY\"}"); Print("[AegisMT4] CMD REJECT LONG ONLY id="+id); FileDelete(f,0); return; }
-        
         double eq=AccountEquity(); double mult=ReadConfigNum("equityMultiplier",2500.0);
         double maxLots=MathFloor(eq/mult)*0.01;
         if(lots>maxLots){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":101,\"msg\":\"Exposure cap\"}"); Print("[AegisMT4] CMD REJECT Exposure cap id="+id); FileDelete(f,0); return; }
-        
         string gc=ReadFile("grid_config_"+RealAccountId+".json");
         int posCount=CountOpenPositions(symbol);
         if(posCount>0 && StringLen(gc)>0){
@@ -76,68 +71,13 @@ void HandleCommand(){
             double pts=nearest/Point;
             if(pts < minDist){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":102,\"msg\":\"Grid distance\"}"); Print("[AegisMT4] CMD REJECT Grid distance id="+id); FileDelete(f,0); return; }
         }
-        
         double lr=ReadLR(symbol);
-        if(lr>0){ double thr=lr*InpATRPct/100.0; double ath=ReadLRATH(symbol); double chk=(limPrice>0)?limPrice:MarketInfo(symbol,MODE_BID); if(ath>0 && chk > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); Print("[AegisMT4] CMD REJECT LR% breach id="+id); FileDelete(f,0); return; } }
-        
-        int otype=(limPrice>0)?OP_BUYLIMIT:OP_BUY;
-        double oprice=(limPrice>0)?limPrice:MarketInfo(symbol,MODE_ASK);
-        int ticket=OrderSend(symbol,otype,lots,NormalizeDouble(oprice,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
+        if(lr>0){ double thr=lr*InpATRPct/100.0; double cur2=MarketInfo(symbol,MODE_BID); double ath=ReadLRATH(symbol); if(ath>0 && cur2 > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); Print("[AegisMT4] CMD REJECT LR% breach id="+id); FileDelete(f,0); return; } }
+        double price=MarketInfo(symbol,MODE_ASK);
+        int ticket=OrderSend(symbol,OP_BUY,lots,NormalizeDouble(price,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
         int err=GetLastError();
         WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
-        Print("[AegisMT4] OPEN ticket=",ticket," err=",err," type=",otype," price=",oprice);
-    }
-    FileDelete(f,0);
-}
-    string c = ReadFile(f); if(c=="") return;
-    Print("[AegisMT4] CMD received: "+c);
-    string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
-    if(action=="OPEN"){
-        string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
-        double lots=StrToDouble(ExtractJsonString(c,"lots")); double sl=StrToDouble(ExtractJsonString(c,"sl")); double tp=StrToDouble(ExtractJsonString(c,"tp"));
-        double cmdPrice=StrToDouble(ExtractJsonString(c,"price"));
-        
-        if(type!="BUY"){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":100,\"msg\":\"LONG ONLY\"}"); Print("[AegisMT4] CMD REJECT LONG ONLY id="+id); FileDelete(f,0); return; }
-        
-        double eq=AccountEquity(); double mult=ReadConfigNum("equityMultiplier",2500.0);
-        double maxLots=MathFloor(eq/mult)*0.01;
-        if(lots>maxLots){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":101,\"msg\":\"Exposure cap\"}"); Print("[AegisMT4] CMD REJECT Exposure cap id="+id); FileDelete(f,0); return; }
-        
-        string gc=ReadFile("grid_config_"+RealAccountId+".json");
-        int posCount=CountOpenPositions(symbol);
-        if(posCount>0 && StringLen(gc)>0){
-            double minDist=GridMinForLevel(gc,posCount+1);
-            double cur=MarketInfo(symbol,MODE_BID);
-            double nearest=1e9;
-            for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES)&&OrderSymbol()==symbol&&OrderType()==OP_BUY){ double d=MathAbs(cur-OrderOpenPrice()); if(d<nearest) nearest=d; } }
-            double pts=nearest/Point;
-            if(pts < minDist){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":102,\"msg\":\"Grid distance\"}"); Print("[AegisMT4] CMD REJECT Grid distance id="+id); FileDelete(f,0); return; }
-        }
-        
-        double lr=ReadLR(symbol);
-        double entryPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_BID);
-        if(lr>0){ double thr=lr*InpATRPct/100.0; double ath=ReadLRATH(symbol); if(ath>0 && entryPrice > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); Print("[AegisMT4] CMD REJECT LR% breach id="+id); FileDelete(f,0); return; } }
-        
-        int orderType = (cmdPrice > 0) ? OP_BUYLIMIT : OP_BUY;
-        double execPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_ASK);
-        int ticket=OrderSend(symbol,orderType,lots,NormalizeDouble(execPrice,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
-        int err=GetLastError();
-        WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
-        Print("[AegisMT4] OPEN ticket=",ticket," err=",err," type=",orderType," price=",execPrice);
-    }
-    FileDelete(f,0);
-}
-        
-        double lr=ReadLR(symbol);
-        double entryPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_BID);
-        if(lr>0){ double thr=lr*InpATRPct/100.0; double ath=ReadLRATH(symbol); if(ath>0 && entryPrice > ath - thr){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":103,\"msg\":\"LR% breach\"}"); Print("[AegisMT4] CMD REJECT LR% breach id="+id); FileDelete(f,0); return; } }
-        
-        int orderType = (cmdPrice > 0) ? OP_BUYLIMIT : OP_BUY;
-        double execPrice = (cmdPrice > 0) ? cmdPrice : MarketInfo(symbol, MODE_ASK);
-        int ticket=OrderSend(symbol,orderType,lots,NormalizeDouble(execPrice,Digits()),3,sl,tp,"AegisMT4",0,0,clrBlue);
-        int err=GetLastError();
-        WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":"+IntegerToString((long)ticket)+",\"error\":"+IntegerToString(err)+"}");
-        Print("[AegisMT4] OPEN ticket=",ticket," err=",err," type=",orderType," price=",execPrice);
+        Print("[AegisMT4] OPEN ticket=",ticket," err=",err);
     }
     FileDelete(f,0);
 }
