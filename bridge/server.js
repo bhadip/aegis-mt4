@@ -454,16 +454,22 @@ function pumpCommands() {
 
 
 function checkCommandResults() {
+  console.log('[RESULT-CHECK] Starting...');
   const accounts = discoverAccounts();
+  console.log('[RESULT-CHECK] Accounts:', Object.keys(accounts));
   for (const [accountId, info] of Object.entries(accounts)) {
+    console.log('[RESULT-CHECK] Processing account', accountId, 'connected:', info.connected);
     if (!info.connected) continue;
     const subdir = getInstanceForAccount(accountId);
+    console.log('[RESULT-CHECK] subdir:', subdir);
     if (!subdir) continue;
     const dir = '/app/bridge/ea_files/' + subdir;
     const resultFile = path.join(dir, 'command_result_' + accountId + '.json');
+    console.log('[RESULT-CHECK] Checking', resultFile, 'exists:', fs.existsSync(resultFile));
     if (fs.existsSync(resultFile)) {
       try {
         const raw = fs.readFileSync(resultFile, 'utf8').trim();
+        console.log('[RESULT-CHECK] Raw content:', raw);
         if (!raw) { fs.unlinkSync(resultFile); continue; }
         const result = JSON.parse(raw);
         console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
@@ -473,9 +479,11 @@ function checkCommandResults() {
           sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
         }
         fs.unlinkSync(resultFile);
+        console.log('[RESULT-CHECK] Deleted', resultFile);
       } catch(e) { console.error('[RESULT] Read failed:', e.message); }
     }
   }
+  console.log('[RESULT-CHECK] Done');
 }
 setInterval(checkCommandResults, 3000);
 
@@ -787,6 +795,12 @@ app.get('/api/test-file', (req, res) => {
   fs.writeFileSync(testFile, 'Bridge-to-MT4 volume test at ' + new Date().toISOString(), { mode: 0o666 });
   console.log('[TEST] Wrote', testFile);
   res.json({ wrote: testFile });
+});
+
+app.get('/api/test-result-check', (req, res) => {
+  console.log('[TEST] Manually triggering checkCommandResults...');
+  checkCommandResults();
+  res.json({ triggered: true });
 });
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
