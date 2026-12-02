@@ -455,11 +455,12 @@ function pumpCommands() {
 
 function checkCommandResults() {
   console.log('[RESULT-CHECK] Starting...');
-  const accounts = discoverAccounts();
-  console.log('[RESULT-CHECK] Accounts:', Object.keys(accounts));
-  for (const [accountId, info] of Object.entries(accounts)) {
-    console.log('[RESULT-CHECK] Processing account', accountId, 'connected:', info.connected);
-    if (!info.connected) continue;
+  // Use accountConfig.accounts instead of discoverAccounts() which returns empty
+  const accounts = accountConfig.accounts || {};
+  console.log('[RESULT-CHECK] Accounts from config:', Object.keys(accounts));
+  for (const accountId of Object.keys(accounts)) {
+    const info = accounts[accountId];
+    console.log('[RESULT-CHECK] Processing account', accountId, 'tradeable:', info.tradeable);
     const subdir = getInstanceForAccount(accountId);
     console.log('[RESULT-CHECK] subdir:', subdir);
     if (!subdir) continue;
@@ -485,6 +486,7 @@ function checkCommandResults() {
   }
   console.log('[RESULT-CHECK] Done');
 }
+
 setInterval(checkCommandResults, 3000);
 
 // ===== Suggestion Engine (v0.18.10) =====
