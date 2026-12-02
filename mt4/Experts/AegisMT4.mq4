@@ -56,7 +56,7 @@ void HandleCommand(){
     string action=ExtractJsonString(c,"action"); string id=ExtractJsonString(c,"id");
     if(action=="OPEN"){
         string symbol=ExtractJsonString(c,"symbol"); string type=ExtractJsonString(c,"type");
-        double lots=StrToDouble(ExtractJsonString(c,"lots")); double sl=StrToDouble(ExtractJsonString(c,"sl")); double tp=StrToDouble(ExtractJsonString(c,"tp")); double cmdPrice=StrToDouble(ExtractJsonString(c,"price")); 
+        double lots=StrToDouble(ExtractJsonString(c,"lots")); double sl=StrToDouble(ExtractJsonString(c,"sl")); double tp=StrToDouble(ExtractJsonString(c,"tp")); double cmdPrice=StrToDouble(ExtractJsonString(c,"price")); double price = cmdPrice; 
         if(type!="BUY"){ WriteAtomic("command_result_"+RealAccountId+".json","{\"id\":\""+id+"\",\"ticket\":-1,\"error\":100,\"msg\":\"LONG ONLY\"}"); Print("[AegisMT4] CMD REJECT LONG ONLY id="+id); FileDelete(f,0); return; }
         double eq=AccountEquity(); double mult=ReadConfigNum("equityMultiplier",2500.0);
         double maxLots=MathFloor(eq/mult)*0.01;
