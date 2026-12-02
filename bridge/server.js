@@ -698,6 +698,32 @@ async function pollTelegramUpdates() {
   }
 }
 setInterval(pollTelegramUpdates, 3000);
+
+// Check for command results from EA
+function checkCommandResults() {
+  for (const [accountId, info] of Object.entries(discoverAccounts())) {
+    if (!info.connected) continue;
+    const subdir = getInstanceForAccount(accountId);
+    if (!subdir) continue;
+    const mql4Files = path.join(subdir, 'MQL4', 'Files');
+    const resultFile = path.join(mql4Files, 'command_result_' + accountId + '.json');
+    if (fs.existsSync(resultFile)) {
+      try {
+        const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+        console.log('[COMMAND RESULT] Account', accountId, ':', JSON.stringify(result));
+        if (result.ticket && result.ticket > 0) {
+          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        } else if (result.error) {
+          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+        }
+        fs.unlinkSync(resultFile);
+      } catch(e) {
+        console.error('[COMMAND RESULT] Failed to read:', e.message);
+      }
+    }
+  }
+}
+setInterval(checkCommandResults, 5000);
 app.use(express.static(path.join(__dirname,'..','web')));
 const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
