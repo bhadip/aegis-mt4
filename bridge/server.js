@@ -580,6 +580,15 @@ function checkGates(accountId, symbol, bias, trigger) {
   const positions = mergeFiles('positions_', accountId);
   const maxPositions = Math.max(1, Math.floor(cappedLot / 0.01));
   if (positions.length >= maxPositions) return { pass: false, reason: 'Max positions ' + maxPositions + ' reached' };
+  // LR% gate: check if trigger level is within ATR% of ATH
+  const lrData = readJsonIn(subdir, 'lr_' + accountId + '_' + symbol + '.json');
+  if (lrData && lrData.lr && lrData.ath) {
+    const thr = lrData.lr * (InpATRPct || 10) / 100.0;
+    const cur = bias.lastClose;
+    if (cur > lrData.ath - thr) {
+      return { pass: false, reason: 'LR% breach (cur=' + cur.toFixed(2) + ' > ath-thr=' + (lrData.ath-thr).toFixed(2) + ')' };
+    }
+  }
   return { pass: true, maxPositions: maxPositions, currentPositions: positions.length };
 }
 
