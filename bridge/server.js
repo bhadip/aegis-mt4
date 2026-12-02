@@ -475,21 +475,13 @@ setInterval(checkCommandResults, 3000);
 // ===== Command Queue Processor (auto-detect Files dir) =====
 const commandQueues = new Map();
 function resolveFilesDir(subdir, accountId) {
-  // The EA writes state_/candles_/grid_config_ files into its MQL4/Files.
-  // Probe for the state file to find the real dir the bridge can read/write.
-  const probe = 'state_' + accountId + '.json';
-  const cands = [
-    path.join(subdir, probe),
-    path.join(subdir, 'MQL4', 'Files', probe),
-    path.resolve(process.cwd(), subdir, probe),
-    path.resolve(process.cwd(), subdir, 'MQL4', 'Files', probe)
-  ];
-  for (const c of cands) {
-    if (fs.existsSync(c)) return path.dirname(c);
-  }
-  // Fallback: dir that already holds a candles file
-  const c2 = path.join(subdir, 'candles_' + accountId + '_XAUUSD_M15.json');
-  if (fs.existsSync(c2)) return path.dirname(c2);
+  // EA files are in /app/bridge/ea_files/<subdir>/
+  const baseDir = '/app/bridge/ea_files';
+  const probe = path.join(baseDir, subdir, 'state_' + accountId + '.json');
+  if (fs.existsSync(probe)) return path.dirname(probe);
+  // Fallback: try without baseDir
+  const probe2 = path.join(subdir, 'state_' + accountId + '.json');
+  if (fs.existsSync(probe2)) return path.dirname(probe2);
   return null;
 }
 function pumpCommands() {
