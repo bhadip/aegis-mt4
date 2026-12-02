@@ -406,6 +406,12 @@ async function eventAlertTick(){await refreshEventsCache();if(!newsConfig.telegr
 setInterval(eventAlertTick,60000);eventAlertTick();
 
 
+// ===== Suggestion Engine (v0.18.10) =====
+const SUGGESTIONS = [];
+const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
+function readSuggestionLedger() { try { return JSON.parse(fs.readFileSync(SUGGESTION_LEDGER, 'utf8')); } catch(e) { return { sent: [] }; } }
+function writeSuggestionLedger(l) { try { fs.writeFileSync(SUGGESTION_LEDGER, JSON.stringify(l)); } catch(e) {} }
+
 function sendTelegramWithButtons(text, buttons) {
   if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return;
   const payload = {
@@ -419,22 +425,15 @@ function sendTelegramWithButtons(text, buttons) {
     body: JSON.stringify(payload)
   }).catch(e => console.error('[TELEGRAM] send error:', e.message));
 }
-// ===== Suggestion Engine (v0.18.0) =====
-const SUGGESTIONS = [];
-const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
-function readSuggestionLedger() { try { return JSON.parse(fs.readFileSync(SUGGESTION_LEDGER, 'utf8')); } catch(e) { return { sent: [] }; } }
-function writeSuggestionLedger(l) { try { fs.writeFileSync(SUGGESTION_LEDGER, JSON.stringify(l)); } catch(e) {} }
 
 function computeH1Bias(candlesH1) {
   if (!candlesH1 || candlesH1.length < 50) return null;
-  // 50 EMA
   const ema50 = candlesH1.slice(-50).reduce((sum, c, i, arr) => {
     const k = 2 / 51;
     return i === 0 ? c.close : c.close * k + sum * (1 - k);
   }, candlesH1[candlesH1.length - 50].close);
   const lastClose = candlesH1[candlesH1.length - 1].close;
   const emaBullish = lastClose > ema50;
-  // HH/HL structure (last 10 bars)
   const recent = candlesH1.slice(-10);
   let hh = true, hl = true;
   for (let i = 1; i < recent.length; i++) {
@@ -445,21 +444,23 @@ function computeH1Bias(candlesH1) {
   return { bullish: emaBullish && structureBullish, ema50, lastClose };
 }
 
-function getPriorDayLevels(c){
-  if(!c||!c.length) return null;
-  const now=new Date();
-  const ts=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())/1000;
-  const ys=ts-86400;
-  let H=-Infinity,L=Infinity,C=null,f=false;
-  for(let i=c.length-1;i>=0;i--){
-    const t=c[i].time;
-    if(t<ts&&t>=ys){ if(c[i].high>H)H=c[i].high; if(c[i].low<L)L=c[i].low; C=c[i].close; f=true; }
-    else if(t<ys) break;
+function getPriorDayLevels(c) {
+  if (!c || !c.length) return null;
+  const now = new Date();
+  const ts = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 1000;
+  const ys = ts - 86400;
+  let H = -Infinity, L = Infinity, C = null, f = false;
+  for (let i = c.length - 1; i >= 0; i--) {
+    const t = c[i].time;
+    if (t < ts && t >= ys) { if (c[i].high > H) H = c[i].high; if (c[i].low < L) L = c[i].low; C = c[i].close; f = true; }
+    else if (t < ys) break;
   }
-  if(!f||H===-Infinity) return null;
-  return {H,L,C};
+  if (!f || H === -Infinity) return null;
+  return { H, L, C };
 }
-function pivots(H,L,C){ const P=(H+L+C)/3; return {P,S1:2*P-H,S2:P-(H-L)}; }
+
+function pivots(H, L, C) { const P = (H + L + C) / 3; return { P, S1: 2 * P - H, S2: P - (H - L) }; }
+
 function detectM15Trigger(candlesM15) {
   if (!candlesM15 || candlesM15.length < 20) return null;
   let sweepLevel = null;
@@ -483,39 +484,39 @@ function detectM15Trigger(candlesM15) {
 function checkGates(accountId, symbol, bias, trigger) {
   if (!bias || !bias.bullish) return { pass: false, reason: 'H1 bias not bullish' };
   if (!trigger || !trigger.triggered) return { pass: false, reason: 'M15 trigger not fired' };
-  // Risk gate: risk score < 70
   const rs = riskScores[symbol] ? riskScores[symbol].score : 50;
-  if (rs >= 70) return { pass: false, reason: `Risk score ${rs} >= 70` };
-  // Exposure gate: current positions < max allowed
+  if (rs >= 70) return { pass: false, reason: 'Risk score ' + rs + ' >= 70' };
   const subdir = getInstanceForAccount(accountId);
   if (!subdir) return { pass: false, reason: 'Account not connected' };
   const st = readJsonIn(subdir, 'state_' + accountId + '.json');
   if (!st) return { pass: false, reason: 'No state file' };
   const equity = st.equity || 0;
-  const multiplier = 2500; // default
+  const multiplier = 2500;
   const cappedLot = Math.floor(equity / multiplier) * 0.01;
   const positions = mergeFiles('positions_', accountId);
   const maxPositions = Math.max(1, Math.floor(cappedLot / 0.01));
-  if (positions.length >= maxPositions) return { pass: false, reason: `Max positions ${maxPositions} reached` };
-  return { pass: true, maxPositions, currentPositions: positions.length };
+  if (positions.length >= maxPositions) return { pass: false, reason: 'Max positions ' + maxPositions + ' reached' };
+  return { pass: true, maxPositions: maxPositions, currentPositions: positions.length };
 }
 
 function generateSuggestion(accountId, symbol, bias, trigger, gates) {
   const id = Date.now().toString() + Math.random().toString(36).slice(2, 6);
   const bl = trigger.level;
-  const tp = bias.lastClose + (bias.lastClose - bl) * 2; // 2:1 R:R
+  const tp = bias.lastClose + (bias.lastClose - bl) * 2;
   const suggestion = {
-    id, accountId, symbol, type: 'BUY', lots: 0.01,
-    bl, tp, sl: 0, // no SL per strategy
-    reason: `H1 bullish (EMA50=${bias.ema50.toFixed(2)}, close=${bias.lastClose.toFixed(2)}) + M15 sweep@${trigger.level.toFixed(2)}`,
+    id: id, accountId: accountId, symbol: symbol, type: 'BUY', lots: 0.01,
+    bl: bl, tp: tp, sl: 0,
+    reason: 'H1 bullish (EMA50=' + bias.ema50.toFixed(2) + ', close=' + bias.lastClose.toFixed(2) + ') + M15 sweep@' + trigger.level.toFixed(2),
     ts: Date.now(), status: 'PENDING'
   };
   SUGGESTIONS.unshift(suggestion);
   if (SUGGESTIONS.length > 20) SUGGESTIONS.pop();
-  // Telegram alert
-  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
-    const msg = `🎯 Suggestion: ${symbol}\nBL: ${bl.toFixed(2)} | TP: ${tp.toFixed(2)}\n${suggestion.reason}`;
-    sendTelegram(msg);
+  if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
+    const msg = '🎯 Suggestion: ' + symbol + ' [' + accountId + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\n' + suggestion.reason;
+    sendTelegramWithButtons(msg, [
+      { text: '✅ Execute', callback_data: 'exec_' + id },
+      { text: '✋ Dismiss', callback_data: 'dismiss_' + id }
+    ]);
   }
   return suggestion;
 }
@@ -524,51 +525,84 @@ async function suggestionTick() {
   const accounts = discoverAccounts();
   for (const [acct, info] of accounts) {
     if (!info.connected) continue;
+    const cfg = accountConfig.accounts[acct] || {};
+    if (cfg.tradeable === false) continue;
     const subdir = getInstanceForAccount(acct);
     if (!subdir) continue;
     const syms = symbolsFor(acct);
     for (const sym of syms) {
-      // Load H1 and M15 candles
       const h1File = 'candles_' + acct + '_' + sym + '_H1.json';
       const m15File = 'candles_' + acct + '_' + sym + '_M15.json';
       const h1Data = readJsonIn(subdir, h1File);
       const m15Data = readJsonIn(subdir, m15File);
-      if (!h1Data || !m15Data) { console.log('[SUGGESTION] Skip', acct, sym, '- missing candle data (H1:', !!h1Data, 'M15:', !!m15Data, ')'); continue; }
-      // Compute bias
+      if (!h1Data || !m15Data) { console.log('[SUGGESTION] Skip', acct, sym, '- missing candle data'); continue; }
       const bias = computeH1Bias(h1Data);
-      if (!bias) { console.log('[SUGGESTION] Skip', acct, sym, '- could not compute H1 bias'); continue; }
-      // Get S/R levels from last S/R calculation (approximate from recent candles)
+      if (!bias) { console.log('[SUGGESTION] Skip', acct, sym, '- no H1 bias'); continue; }
       const recent = m15Data.slice(-50);
       let min = Infinity, max = -Infinity;
       for (const c of recent) { if (c.low < min) min = c.low; if (c.high > max) max = c.high; }
-      const srLevels = [
-        { label: 'S1', price: min },
-        { label: 'S2', price: min - (max - min) * 0.2 }
-      ];
-      // Detect trigger
+      const srLevels = [{ label: 'S1', price: min }, { label: 'S2', price: min - (max - min) * 0.2 }];
       const trigger = detectM15Trigger(m15Data, srLevels);
       if (!trigger) { console.log('[SUGGESTION] Skip', acct, sym, '- M15 trigger not fired'); continue; }
-      // Check gates
       const gates = checkGates(acct, sym, bias, trigger);
       if (!gates.pass) { console.log('[SUGGESTION] Skip', acct, sym, '- gates failed:', gates.reason); continue; }
-      // Check ledger to avoid duplicate suggestions
       const ledger = readSuggestionLedger();
       const key = acct + '|' + sym + '|' + trigger.level.toFixed(2);
       if (ledger.sent.includes(key)) { console.log('[SUGGESTION] Skip', acct, sym, '- already in ledger'); continue; }
-      // Generate suggestion
-      console.log('[SUGGESTION] SUCCESS for', acct, sym, '- generating suggestion!');
-  const sugg = generateSuggestion(acct, sym, bias, trigger, gates);
+      console.log('[SUGGESTION] SUCCESS for', acct, sym);
+      const sugg = generateSuggestion(acct, sym, bias, trigger, gates);
       ledger.sent.push(key);
       writeSuggestionLedger(ledger);
-      console.log('[SUGGESTION]', sugg.id, sym, 'BL:', sugg.bl, 'TP:', sugg.tp);
     }
   }
 }
-setInterval(suggestionTick, 60000); // check every minute
+setInterval(suggestionTick, 60000);
 suggestionTick();
 
 app.get('/api/suggestions', (req, res) => {
   res.json(SUGGESTIONS.filter(s => s.status === 'PENDING'));
+});
+app.post('/api/suggestions/trigger', async (req, res) => {
+  const force = (req.query && req.query.force === '1') || (req.body && req.body.force);
+  console.log('[MANUAL TRIGGER] tick force=', !!force);
+  await suggestionTick();
+  let pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
+  if (force && pending.length === 0) {
+    const accounts = discoverAccounts();
+    let made = null;
+    for (const [acct, info] of accounts) {
+      if (!info.connected) continue;
+      const cfg = accountConfig.accounts[acct] || {};
+      if (cfg.tradeable === false) continue;
+      const syms = symbolsFor(acct);
+      if (!syms.length) continue;
+      const sym = syms[0];
+      const subdir = getInstanceForAccount(acct);
+      const m15 = readJsonIn(subdir, 'candles_' + acct + '_' + sym + '_M15.json');
+      const price = (m15 && m15.length) ? m15[m15.length - 1].close : 0;
+      const bl = price ? price * 0.99 : 0;
+      const tp = price ? price * 1.02 : 0;
+      const id = Date.now().toString() + 't' + Math.random().toString(36).slice(2, 5);
+      const s = { id, accountId: acct, symbol: sym, type: 'BUY', lots: 0.01, bl, tp, sl: 0,
+        reason: 'DRY-RUN TEST - verify banner + Telegram pipeline', ts: Date.now(), status: 'PENDING' };
+      SUGGESTIONS.unshift(s);
+      if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
+        const msg = '🎯 Suggestion: ' + sym + ' [' + acct + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\nNearest Pos: n/a (dry-run)\n' + s.reason;
+        sendTelegramWithButtons(msg, [
+          { text: '✅ Execute', callback_data: 'exec_' + id },
+          { text: '✋ Dismiss', callback_data: 'dismiss_' + id }
+        ]);
+      }
+      made = s; break;
+    }
+    pending = SUGGESTIONS.filter(x => x.status === 'PENDING');
+    console.log('[SUGGESTION] DRY-RUN sample', made ? made.symbol + ' ' + made.accountId : 'none');
+  }
+  res.json({ triggered: true, force: !!force, pending: pending.length, suggestions: pending });
+});
+app.post('/api/suggestions/clear', (req, res) => {
+  SUGGESTIONS.forEach(s => s.status = 'DISMISSED');
+  res.json({ cleared: true });
 });
 app.post('/api/suggestions/:id/execute', (req, res) => {
   const s = SUGGESTIONS.find(x => x.id === req.params.id);
@@ -593,49 +627,6 @@ app.post('/api/suggestions/:id/dismiss', (req, res) => {
   if (!s) return res.status(404).json({ error: 'not found' });
   s.status = 'DISMISSED';
   res.json({ status: 'dismissed' });
-});
-
-app.post('/api/suggestions/trigger', async (req, res) => {
-  const force = (req.query && req.query.force==='1') || (req.body && req.body.force);
-  console.log('[MANUAL TRIGGER] tick force=', !!force);
-  await suggestionTick();
-  let pending = SUGGESTIONS.filter(s => s.status === 'PENDING');
-  if (force && pending.length === 0) {
-    const accounts = discoverAccounts();
-    let made = null;
-    for (const [acct, info] of accounts) {
-      if (!info.connected) continue;
-      const cfg = accountConfig.accounts[acct] || {};
-      if (cfg.tradeable === false) continue;
-      const syms = symbolsFor(acct);
-      if (!syms.length) continue;
-      const sym = syms[0];
-      const subdir = getInstanceForAccount(acct);
-      const m15 = readJsonIn(subdir, 'candles_' + acct + '_' + sym + '_M15.json');
-      const price = (m15 && m15.length) ? m15[m15.length - 1].close : 0;
-      const bl = price ? price * 0.99 : 0;
-      const tp = price ? price * 1.02 : 0;
-      const id = Date.now().toString() + 't' + Math.random().toString(36).slice(2, 5);
-      const s = { id, accountId: acct, symbol: sym, type: 'BUY', lots: 0.01, bl, tp, sl: 0,
-        reason: 'DRY-RUN TEST - verify banner + Telegram pipeline', ts: Date.now(), status: 'PENDING' };
-      SUGGESTIONS.unshift(s);
-      if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
-        sendTelegramWithButtons('🎯 Suggestion: ' + (symbol||sym) + ' [' + (accountId||acct) + ']\nBL: ' + bl.toFixed(2) + ' | TP: ' + tp.toFixed(2) + '\n' + (nearestInfo||'Nearest Pos: n/a (dry-run)') + '\n' + (suggestion||s).reason, [
-      { text: '✅ Execute', callback_data: 'exec_' + (suggestion||s).id },
-      { text: '✋ Dismiss', callback_data: 'dismiss_' + (suggestion||s).id }
-    ]);
-      }
-      made = s; break;
-    }
-    pending = SUGGESTIONS.filter(x => x.status === 'PENDING');
-    console.log('[SUGGESTION] DRY-RUN sample', made ? made.symbol + ' ' + made.accountId : 'none');
-  }
-  res.json({ triggered: true, force: !!force, pending: pending.length, suggestions: pending });
-});
-
-app.post('/api/suggestions/clear', (req, res) => {
-  SUGGESTIONS.forEach(s => s.status = 'DISMISSED');
-  res.json({ cleared: true });
 });
 
 // ===== Telegram Button Handler (polling) =====
