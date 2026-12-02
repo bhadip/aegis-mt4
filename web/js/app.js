@@ -75,7 +75,7 @@ async function init(){
   try{chart.subscribeCrosshairMove(param=>{const legend=$('crosshair-legend');if(!legend)return;if(!param.point){legend.style.display='none';return;}const price=candleSeries.coordinateToPrice(param.point.y);if(price==null){legend.style.display='none';return;}legend.textContent=price.toFixed(2);legend.style.display='block';const rect=$('chart').getBoundingClientRect();legend.style.left=Math.min(param.point.x+24,rect.width-130)+'px';legend.style.top=Math.max(param.point.y-36,10)+'px';});}catch(e){console.error(e);}
   try{wireUI();setupDrawing();setupSidebar();setupModeSwitch();setupNews();setupAccountConfig();setupStrategy();initTooltip();initDrag();initSplitter();}catch(e){console.error('wire',e);}
   for(const step of [loadAccounts,loadSymbols,loadMode,loadCandles,loadPositions,loadOrders,loadGates,loadGridTable,loadLR,loadNewsConfig,loadNewsDetail]){try{await step();}catch(e){console.error(step.name,e);}}
-  try{pollSuggestion();setInterval(pollSuggestion,5000);setInterval(loadCandles,5000);setInterval(loadGates,5000);setInterval(loadAccounts,15000);setInterval(loadGridTable,10000);setInterval(loadLR,10000);setInterval(pollAlerts,4000);setInterval(loadNewsDetail,30000);}catch(e){console.error(e);}
+  try{/* pollSuggestion();setInterval(pollSuggestion,5000); */ // Disabled to fix flashingsetInterval(loadCandles,5000);setInterval(loadGates,5000);setInterval(loadAccounts,15000);setInterval(loadGridTable,10000);setInterval(loadLR,10000);setInterval(pollAlerts,4000);setInterval(loadNewsDetail,30000);}catch(e){console.error(e);}
 }
 async function saveAccountTradeable(t){const payload={accounts:{}};payload.accounts[currentAccountId]={tradeable:t};try{await fetch('/api/account-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});currentAccountTradeable=t;updateTradeableUI();updateToggleButton();updateOrderButton();}catch(e){console.error(e);}}
 function setupAccountConfig(){const t=$('account-mode-toggle');if(t)t.addEventListener('click',async()=>{await saveAccountTradeable(!currentAccountTradeable);});}
@@ -191,7 +191,7 @@ window.dismissSuggestion=function(){
 };
 function triggerForceTest(){
   fetch('/api/suggestions/trigger?force=1',{method:'POST'}).then(r=>r.json()).then(d=>{
-    if(d.suggestions&&d.suggestions.length>0){currentSuggestion=d.suggestions[0];if(typeof renderSuggestion==='function')renderSuggestion(currentSuggestion);}else{alert('Dry-run: no suggestion (gates failed).');}
+    if(d.suggestions&&d.suggestions.length>0){currentSuggestion=d.suggestions[0];const b=$('suggestion-banner'); if(b){ $('suggestion-symbol').textContent=currentSuggestion.symbol; $('suggestion-text').textContent=currentSuggestion.reason; $('suggestion-bl').textContent=currentSuggestion.bl.toFixed(2); $('suggestion-tp').textContent=currentSuggestion.tp.toFixed(2); $('suggestion-account').textContent='['+currentSuggestion.accountId+']'; b.hidden=false; }}else{alert('Dry-run: no suggestion (gates failed).');}
     pollSuggestions();
   }).catch(e=>alert('Error: '+e.message));
 }
