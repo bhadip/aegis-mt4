@@ -662,6 +662,7 @@ async function pollTelegramUpdates() {
                 commandQueues.set(s.accountId, q);
                 pumpCommands();
                 s.status = 'EXECUTED';
+                console.log('[EXECUTE] Processing suggestion', s.id, 'for account', s.accountId);
                 sendTelegram('✅ Executed: ' + s.symbol + ' BL:' + s.bl.toFixed(2) + ' TP:' + s.tp.toFixed(2));
                 fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`, {
                   method: 'POST',
