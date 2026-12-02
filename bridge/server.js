@@ -498,7 +498,10 @@ function pumpCommands() {
     };
     const cmdFile = path.join(filesDir, 'command_' + accountId + '.json');
     try {
-      fs.writeFileSync(cmdFile, JSON.stringify(eaCmd, null, 2));
+      // Atomic write: write to temp file, then rename. Prevents EA from reading partial file.
+      const tmpFile = cmdFile + '.tmp';
+      fs.writeFileSync(tmpFile, JSON.stringify(eaCmd, null, 2), { mode: 0o666 }); // 0o666 = rw-rw-rw- (MT4 user 911 can read)
+      fs.renameSync(tmpFile, cmdFile);
       console.log('[PUMP] Wrote', cmdFile, '=>', JSON.stringify(eaCmd));
     } catch(e) {
       console.error('[PUMP] Write failed:', e.message);
