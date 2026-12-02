@@ -436,7 +436,7 @@ function pumpCommands() {
     const cmd = queue.shift();
     const eaCmd = {
       action: 'OPEN', id: cmd.id || String(Date.now()),
-      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, sl: cmd.sl || 0, tp: cmd.tp
+      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, price: cmd.price || 0, sl: cmd.sl || 0, tp: cmd.tp
     };
     // Write to the same directory where state files live
     const dir = '/app/bridge/ea_files/' + subdir;
@@ -696,7 +696,7 @@ app.post('/api/suggestions/:id/execute', (req, res) => {
   if (!subdir || cfg.tradeable === false) return res.status(403).json({ error: 'monitoring-only' });
   const cmd = {
     id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN',
-    symbol: s.symbol, type: 'BUY', lots: s.lots, sl: s.sl, tp: s.tp,
+    symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
     status: 'PENDING', createdAt: Date.now()
   };
   const q = commandQueues.get(s.accountId) || [];
