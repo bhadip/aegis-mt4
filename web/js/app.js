@@ -152,6 +152,7 @@ window.sortOrders=function(col){sortState.orders.dir=sortState.orders.col===col&
 window.focusTrade=function(ticket){setMode('focus');const all=[...(window._positions||[]),...(window._orders||[])];const p=all.find(x=>String(x.ticket)===String(ticket));if(p){focusPosition=p;if(p.symbol!==currentSymbol){applySymbolChange(p.symbol);}loadCandles().then(()=>{if(chartMode==='focus')applyFocusLines();});setStatus('Focus Mode: Trade #'+ticket,false);}};
 async function placeOrder(){if(!currentAccountTradeable){alert('monitoring-only');return;}const symbol=getSymbol();const bl=parseFloat($('buy-limit').value);const tp=parseFloat($('take-profit').value);const lots=parseFloat($('lot-size').value);if(confirm('Place BUY LIMIT on '+symbol+' at '+bl+' TP '+tp+' '+lots+' lots?')){await fetch('/api/commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accountId:currentAccountId,action:'OPEN',symbol,type:'BUY',lots,sl:0,tp})});$('lot-size').value=0.01;alert('Order queued.');}}
 window.addEventListener('resize',()=>{chart&&chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight});if(simulatorOpen)positionSimulator();sizeSimSliders();});
+const simPendingCb=$('sim-include-pending');if(simPendingCb)simPendingCb.addEventListener('change',()=>{loadSimulatorSliders();renderOrdersTable(window._orders||[]);updateSimulatedNumbers();});
 init();
 
 function fmtRelEv(ms){const a=Math.abs(ms);return Math.floor(a/86400000)+'d '+Math.floor((a%86400000)/3600000)+'h '+Math.floor((a%3600000)/60000)+'m';}
