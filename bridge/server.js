@@ -136,7 +136,7 @@ async function scanNews(instrument){
   const avgSent = matchedCount ? (totalSent/matchedCount) : 0;
   const prev = riskScores[instrument] || {};
   const stale = prev.score === risk && prev.headlineCount === matchedCount;
-  riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: Date.now(), stale };
+  riskScores[instrument] = { score: risk, headlines: headlines.slice(0,6), avgSent, headlineCount: matchedCount, lastScan: (matchedCount > 0 ? Date.now() : (riskScores[instrument] ? riskScores[instrument].lastScan : Date.now())), stale };
   if(!riskScoreHistory[instrument]) riskScoreHistory[instrument] = [];
   riskScoreHistory[instrument].push({ score: risk, timestamp: Date.now() });
   const cutoff = Date.now() - (28*24*60*60*1000);
