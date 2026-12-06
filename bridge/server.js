@@ -186,8 +186,8 @@ async function newsSchedulerTick() {
             sendTelegram(msg);
           }
         } else {
-          const hrs = ((Date.now() - res.lastScan) / 3600000).toFixed(1);
-          const msg = '📰 ' + inst + ' News Scan\n⚠️ Risk: ' + res.score + '/100 (' + bias + ') - STALE\n⏳ Unchanged for ' + hrs + 'h (no new matching articles)';
+          const _last=(res.headlines&&res.headlines[0])?Date.parse(res.headlines[0].pub):res.lastScan;const hrs = Math.max(0,((Date.now() - _last) / 3600000)).toFixed(1);const lastH = (res.headlines&&res.headlines[0])?res.headlines[0].title:'(none)';
+          const msg = '📰 ' + inst + ' News Scan\n⚠️ Risk: ' + res.score + '/100 (' + bias + ')\n⏳ No new articles for ' + hrs + 'h\n🗞️ Last: ' + lastH;
           if (process.env.TELEGRAM_BOT_TOKEN && newsConfig.telegramAlert) {
             sendTelegram(msg);
           }
