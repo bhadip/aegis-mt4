@@ -323,7 +323,7 @@ app.post('/api/grid-settings', (req, res) => {
 });
 app.get('/api/lr', (req, res) => { const {accountId}=req.query; const subdir=getInstanceForAccount(accountId); if(!subdir) return res.json(null); const syms=symbolsFor(accountId); const out={}; for(const s of syms){ const d=readJsonIn(subdir,'lr_'+accountId+'_'+s+'.json'); if(d) out[s]=d; } res.json(out); });
 
-app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.json({enabled:false,scans:[],riskScores}); res.json({enabled:true, riskScores}); });
+app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.json({enabled:false,scans:[],riskScores}); if(Object.keys(riskScores).length===0 && !globalThis.__newsScanning){ globalThis.__newsScanning=true; try{ for(const inst of Object.keys(newsConfig.presets||{})){ try{ await scanNews(inst); }catch(e){} } } finally{ globalThis.__newsScanning=false; } } res.json({enabled:true, riskScores}); });
 
 function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); return s; }
 app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.status==='PENDING')||null));
