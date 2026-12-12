@@ -4,7 +4,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Aegis MT4"
 #property link      "https://github.com/bhadip/aegis-mt4"
-#property version    "0.17.29"
+#property version "0.17.30"
 #property description "Autonomous Execution & Grid Intelligence System - AI Assist"
 #property strict
 input int    InpStatePushMs  = 1000;
@@ -87,7 +87,42 @@ void HandleCandleReq(){
     FileDelete(f,0);
 }
 
-int CountOpenPositions(string symbol){ int n=0; for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES)&&OrderSymbol()==symbol&&OrderType()==OP_BUY) n++; } return n; }
+
+   else if(action=="MODIFY"){
+      int ticket = (int)StringToInteger(ExtractJsonString(c,"ticket"));
+      double price = StrToDouble(ExtractJsonString(c,"price"));
+      double sl = StrToDouble(ExtractJsonString(c,"sl"));
+      double tp = StrToDouble(ExtractJsonString(c,"tp"));
+      if(OrderSelect(ticket, SELECT_BY_TICKET)){
+         double curPrice = OrderOpenPrice();
+         double curSL = OrderStopLoss();
+         double curTP = OrderTakeProfit();
+         double newPrice = (OrderType() > 1 && price > 0) ? price : curPrice;
+         double newSL = (sl > 0) ? sl : curSL;
+         double newTP = (tp > 0) ? tp : curTP;
+         if(newPrice!=curPrice || newSL!=curSL || newTP!=curTP){
+            bool res = OrderModify(ticket, newPrice, newSL, newTP, 0, CLR_NONE);
+            Print("[AegisMT4] MODIFY ticket=",ticket," res=",res," err=",GetLastError());
+         }
+      }
+   }
+
+   
+   else if(action=="MONITOR_SL"){
+      int ticket = (int)StringToInteger(ExtractJsonString(c,"ticket"));
+      int maxDist = (int)StringToInteger(ExtractJsonString(c,"maxDistancePts"));
+      int step = (int)StringToInteger(ExtractJsonString(c,"stepPts"));
+      string trailFile = "trailing_" + IntegerToString(AccountNumber()) + ".csv";
+      int h = FileOpen(trailFile, FILE_WRITE|FILE_READ|FILE_CSV|FILE_ANSI, ',');
+      if(h!=INVALID_HANDLE){
+         FileSeek(h, 0, SEEK_END);
+         FileWrite(h, ticket, maxDist, step);
+         FileClose(h);
+         Print("[AegisMT4] MONITOR_SL added ticket=",ticket," X=",maxDist," Y=",step);
+      }
+   }
+
+   int CountOpenPositions(string symbol){ int n=0; for(int i=0;i<OrdersTotal();i++){ if(OrderSelect(i,SELECT_BY_POS,MODE_TRADES)&&OrderSymbol()==symbol&&OrderType()==OP_BUY) n++; } return n; }
 double GridMinForLevel(string gc, int level){
     string key="\"level\":"+IntegerToString((long)level);
     int idx=StringFind(gc,key); if(idx<0) return 0;

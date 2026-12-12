@@ -93,11 +93,15 @@ function serverOffset(acct){ const subdir = getInstanceForAccount(acct); if(!sub
 function pumpCommands(){
   const accounts = discoverAccounts();
   for(const [acct, info] of accounts){
-    if(!info.connected) continue; const subdir = getInstanceForAccount(acct); if(!subdir) continue;
-    const cfg = accountConfig.accounts[acct] || {}; if(cfg.tradeable === false) continue;
-    const q = commandQueues.get(acct); if(!q || !q.length) continue;
-    const fname = 'command_'+acct+'.json'; if(fs.existsSync(path.join(EA_DIR, subdir, fname))) continue;
-    atomicWriteIn(subdir, fname, q.shift());
+    const dbg = (String(acct)==='502575808');
+    if(!info.connected){ if(dbg) console.log('[PUMP] skip '+acct+' connected=false'); continue; }
+    const subdir = getInstanceForAccount(acct); if(!subdir){ if(dbg) console.log('[PUMP] skip '+acct+' subdir=null'); continue; }
+    const cfg = accountConfig.accounts[acct] || {}; if(cfg.tradeable === false){ if(dbg) console.log('[PUMP] skip '+acct+' tradeable=false'); continue; }
+    const q = commandQueues.get(String(acct)); if(!q || !q.length){ if(dbg) console.log('[PUMP] skip '+acct+' queue='+(q?q.length:'null')); continue; }
+    const fname = 'command_'+acct+'.json'; if(fs.existsSync(path.join(EA_DIR, subdir, fname))){ if(dbg) console.log('[PUMP] skip '+acct+' file-exists'); continue; }
+    q = q.filter(x=>!(x && x.action==='OPEN' && (!x.lots || Number(x.lots)<=0)));
+    if(dbg) console.log('[PUMP] WRITING '+acct+' -> '+subdir+'/'+fname+' (qLen='+q.length+')');
+    const _pi=q.findIndex(x=>x&&x.action&&x.action!=='OPEN'); if(_pi>0){ const _pm=q.splice(_pi,1)[0]; q.unshift(_pm); } atomicWriteIn(subdir, fname, q.shift());
   }
 }
 setInterval(pumpCommands, 500);
@@ -332,7 +336,7 @@ app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=
 app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; const acct=accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(!subdir) return res.json(null); res.json(readJsonIn(subdir, 'command_result_'+acct+'.json')); });
 
 app.get('/api/commands', (req,res)=>{ const {accountId,lastId}=req.query; if(!accountId) return res.status(400).json({error:'accountId required'}); const q=commandQueues.get(accountId)||[]; res.json(q.find(c=>c.id>(lastId||'0'))||{}); });
-app.post('/api/commands', (req,res)=>{ const {accountId,action}=req.body; if(!accountId||!action) return res.status(400).json({error:'accountId and action required'}); const subdir=getInstanceForAccount(accountId); const cfg=accountConfig.accounts[accountId]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'monitoring-only'}); const command={id:Date.now().toString(),...req.body,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(accountId,q); pumpCommands(); res.json({status:'queued',command}); });
+app.post('/api/commands', (req,res)=>{ const {action}=req.body; const accountId=String(req.body.accountId||''); if(!accountId||!action) return res.status(400).json({error:'accountId and action required'}); const subdir=getInstanceForAccount(accountId); const cfg=accountConfig.accounts[accountId]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'monitoring-only'}); const command={id:Date.now().toString(),type:req.body.type||'BUY',...req.body,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(accountId)||[]; q.push(command); commandQueues.set(String(accountId),q); pumpCommands(); res.json({status:'queued',command}); });
 
 app.get('/api/candles', (req,res)=>{
   const {symbol='.ND-', tf='H1', accountId='502563413'}=req.query; const subdir=getInstanceForAccount(accountId);
@@ -434,10 +438,7 @@ function pumpCommands() {
     const subdir = getInstanceForAccount(accountId); // e.g., 'fct'
     if (!subdir) { console.log('[PUMP] No subdir for', accountId); continue; }
     const cmd = queue.shift();
-    const eaCmd = {
-      action: 'OPEN', id: cmd.id || String(Date.now()),
-      symbol: cmd.symbol, type: 'BUY', lots: cmd.lots, price: cmd.price || 0, sl: cmd.sl || 0, tp: cmd.tp
-    };
+    const eaCmd = Object.assign({}, cmd, { action: cmd.action || 'OPEN', id: cmd.id || String(Date.now()), price: cmd.price || 0, sl: cmd.sl || 0, tp: cmd.tp || 0 });
     // Write to the same directory where state files live
     const dir = '/app/bridge/ea_files/' + subdir;
     const cmdFile = path.join(dir, 'command_' + accountId + '.json');
@@ -474,10 +475,39 @@ function checkCommandResults() {
         if (!raw) { fs.unlinkSync(resultFile); continue; }
         const result = JSON.parse(raw);
         console.log('[RESULT] Account', accountId, ':', JSON.stringify(result));
-        if (result.ticket && result.ticket > 0) {
-          sendTelegram('✅ Order opened: Ticket #' + result.ticket + ' (Account ' + accountId + ')');
+        const action = result.action || 'OPEN';
+        const sym = result.symbol || '';
+        if (result.error === 0 && result.ticket && result.ticket > 0) {
+          let msg = '';
+          if (action === 'MODIFY') {
+            const oldP = result.oldPrice !== undefined ? Number(result.oldPrice).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const newP = result.newPrice !== undefined ? Number(result.newPrice).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const oldSL = result.oldSL !== undefined ? Number(result.oldSL).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const newSL = result.newSL !== undefined ? Number(result.newSL).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const oldTP = result.oldTP !== undefined ? Number(result.oldTP).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const newTP = result.newTP !== undefined ? Number(result.newTP).toLocaleString('en-US', {minimumFractionDigits:2}) : '';
+            const changes = [];
+            if (oldP !== '' && newP !== '' && oldP !== newP) changes.push('Price='+oldP+'>'+newP);
+            if (oldSL !== '' && newSL !== '' && oldSL !== newSL) changes.push('SL='+oldSL+'>'+newSL);
+            if (oldTP !== '' && newTP !== '' && oldTP !== newTP) changes.push('TP='+oldTP+'>'+newTP);
+            msg = '✅ [MODIFY] Account ' + accountId + ' Ticket #' + result.ticket + ' (' + sym + '): ' + (changes.length ? changes.join(', ') : 'no change');
+          } else if (action === 'MONITOR_SL') {
+            const tStart = result.trailingStart || 0;
+            const tStop = result.trailingStop || 0;
+            const tStep = result.trailingStep || 0;
+            msg = '✅ [TRAILING] Account ' + accountId + ' Ticket #' + result.ticket + ' (' + sym + '): Activates at ' + tStart + ' pts profit, SL trails by ' + tStop + ' pts, min move ' + tStep + ' pts';
+          } else {
+            msg = '✅ Order opened: Account ' + accountId + ' Ticket #' + result.ticket + ' (' + sym + ')';
+          }
+          sendTelegram(msg);
         } else if (result.error) {
-          sendTelegram('❌ Order failed: ' + (result.msg || 'Error ' + result.error) + ' (Account ' + accountId + ')');
+          const actionTag = action !== 'OPEN' ? '[' + action + '] ' : '';
+          const fmt=v=>Number(v).toLocaleString('en-US',{minimumFractionDigits:2});
+          let attempted='';
+          if(result.oldPrice!==undefined&&result.newPrice!==undefined&&String(result.oldPrice)!==String(result.newPrice)) attempted+=' Price='+fmt(result.oldPrice)+'>'+fmt(result.newPrice);
+          if(result.oldSL!==undefined&&result.newSL!==undefined&&String(result.oldSL)!==String(result.newSL)) attempted+=' SL='+fmt(result.oldSL)+'>'+fmt(result.newSL);
+          if(result.oldTP!==undefined&&result.newTP!==undefined&&String(result.oldTP)!==String(result.newTP)) attempted+=' TP='+fmt(result.oldTP)+'>'+fmt(result.newTP);
+          sendTelegram('❌ '+actionTag+'Account '+accountId+' Ticket #'+(result.ticket||'N/A')+' ('+sym+') rejected: '+(result.msg||'Error '+result.error)+(attempted?' [attempted:'+attempted+']':''));
         }
         fs.unlinkSync(resultFile);
         console.log('[RESULT-CHECK] Deleted', resultFile);
