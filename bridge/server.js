@@ -346,7 +346,11 @@ app.get('/api/candles', (req,res)=>{
   const data=readJsonIn(subdir, fname);
   let candles=null; if(Array.isArray(data)) candles=data; else if(data&&Array.isArray(data.candles)) candles=data.candles;
   const age=fileAgeIn(subdir,fname);
-  if(candles&&candles.length) return res.json({symbol,tf,source:age<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles});
+  if(candles&&candles.length){
+    const isWeekend=c=>{const d=new Date(c.time*1000); const dow=d.getUTCDay(); return dow===0||dow===6;};
+    const filtered=candles.filter(c=>!isWeekend(c));
+    return res.json({symbol,tf,source:age<60000?'mt4':'mt4-stale',serverOffset:serverOffset(accountId),candles:filtered});
+  }
   if(!fs.existsSync(path.join(EA_DIR,subdir,'candlereq_'+accountId+'.json'))) atomicWriteIn(subdir,'candlereq_'+accountId+'.json',{symbol,tf,count:500,id:Date.now().toString()});
   res.json({symbol,tf,source:'none',serverOffset:serverOffset(accountId),candles:[]});
 });
