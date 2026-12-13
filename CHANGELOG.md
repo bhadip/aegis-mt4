@@ -1,25 +1,31 @@
 ```md
 # Aegis MT4 — Changelog
+Shipped: EA 0.17.76 · Bridge 0.18.70 · Web 0.18.71 · 2026-12-13
 
-## v0.17.68 (EA) / v0.18.64 (bridge) — 2026-12-12
-- **Fix (EA):** corrected OnTimer version-write leak that emitted the literal token `'+NEW_VER+'` into `version_<acct>.json`; now writes the real version string.
-- **Feature (EA):** CashbackForex 3-parameter trailing stop — `trailingStart` (profit pts to activate), `trailingStop` (pts behind price for SL), `trailingStep` (min improvement pts to move SL).
-- **Validation (EA):** rejects `trailingStop<=0`, `trailingStep<=0`, `trailingStart<trailingStop`, `trailingStep>trailingStop`; rejects closed tickets (error 5) and missing tickets (4054) instead of falsely reporting success.
-- **Robustness (EA):** OnTimer trailing loop auto-purges closed-position rows from `trailing_<acct>.csv`, eliminating the `unknown ticket ... OrderModify` weekend spam.
-- **Bridge:** MONITOR_SL Telegram formatter shows `trailingStart/Stop/Step` and the correct order symbol.
-- **Menu:** `scripts/test/trade_menu.sh` option 5 prompts for the 3 trailing parameters.
+## EA 0.17.76 — configurable symbol list
+- OnTimer candle push reads `symbols_<acct>.txt` (one symbol/line); falls back to XAUUSD + .ND- if absent. Add USOIL.sp / BITCOIN by editing the file — no recompile.
 
-## v0.17.67 (EA)
-- MONITOR_SL now `OrderSelect`s the ticket before validating; result includes true `OrderSymbol()`.
+## EA 0.17.75 — multi-symbol candle push
+- Pushes candles for both XAUUSD and .ND- regardless of attached chart.
 
-## v0.17.66 (EA)
-- Rebuilt OnTimer with balanced braces (trailing logic + state/candle push).
+## EA 0.17.71 — stale positions/orders fix
+- WritePositions/WriteOrders keep a persisted on-disk symbol list (`positions_list_/orders_list_`); a symbol whose orders all close is overwritten with `[]` across reloads. Eliminates closed tickets lingering in web OPEN POSITIONS / PENDING ORDERS.
 
-## v0.17.65 (EA)
-- Introduced CashbackForex trailing params + validation (brace structure defect fixed in 0.17.66).
+## EA 0.17.69 — margin fallback
+- If `AccountMargin()` returns 0, sum per-order `MarketInfo(...,MODE_MARGINREQUIRED)*OrderLots()`.
 
-## v0.17.61–64 (EA)
-- Multi-symbol `WriteOrders`/`WritePositions`; numeric JSON parsing for MONITOR_SL; enriched command_result with action + old/new values.
+## EA 0.17.68 — version-leak fix
+- Corrected OnTimer version write that emitted the literal token `'+NEW_VER+'`.
 
-## v0.18.x (bridge)
-- `pumpCommands` pass-through `eaCmd` (preserves action/ticket/lots/params); action-aware Telegram; error branch shows attempted old>new; success gated on `error===0`.
+## EA 0.17.66–67 — CashbackForex trailing stop
+- 3-param trailing: `trailingStart` (profit pts to activate), `trailingStop` (pts behind price for SL), `trailingStep` (min improvement pts to move SL). Validation rejects stop<=0, step<=0, start<stop, step>stop, closed tickets (err 5), missing (4054). OnTimer auto-purges closed rows from `trailing_<acct>.csv`.
+
+## Web 0.18.71 — candle display fix (weekend wall + wrong dates)
+- Removed bogus `time - serverOffset` shift (was pushing Fri 23:29 to "Sat"); dates now match MT4.
+- Initial view zooms to last ~80 bars so the low-vol tail renders like MT4 instead of a flat wall.
+
+## Bridge 0.18.69–70
+- `/api/candles` weekend guard (superseded by web fix); MONITOR_SL formatter shows trailingStart/Stop/Step + true symbol.
+
+## ARCHIVED — legacy entry-signal engine (suggestionTick)
+- The previous LR-deviation + ATR + news-sentiment engine (bridge `suggestionTick()` L642, gates L656–669, trigger L372–374) is **archived** and will be replaced by the new grid-aware Buy-Limit suggestion workflow (see DESIGN_ENTRY_SIGNAL.md). Code retained for reference; not invoked in the new flow.
