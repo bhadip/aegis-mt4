@@ -70,3 +70,39 @@ Each detected pattern shows a hover tooltip with its meaning.
 - News Scan: both modes, 2 concurrent instruments (.ND-, XAUUSD), 3s timeout, offline-safe.
 - Telegram suggestion Execute/Leave It + web-native equivalent; Execute always confirms.
 - Real MT4 multi-TF candles via CANDLE_REQUEST channel (EA must be recompiled).
+
+
+## Recent Feature Requirements (v0.17.85 → v0.18.96)
+
+### Decision Gates (web + bridge engine)
+- FR-G1: Evaluate 8 gates per connected account×symbol every 10s: Data, Ceiling, Budget, Margin, Grid, Floor, Risk, M15 Trend.
+- FR-G2: Hard gates (Data, Ceiling, Budget, Margin, Grid, Risk<65) block a suggestion; Floor and M15 Trend are informational.
+- FR-G3: Grid gate uses the per-level GRID DISTANCE TABLE Current value for the next level (contiguous bands), not a global interpolation.
+- FR-G4: Budget near-rule: leftover ≥0.02 lots = pass, 0.01–0.02 = warn, cannot fit = fail.
+- FR-G5: Dashboard renders gates as a single compact row, ordered Data→Ceiling→Budget→Margin→Grid→Floor→Risk→M15 Trend, with ✅/⚠️/❌ emoji and hover tooltips; thousand separators on all numbers.
+
+### Market-Entry Suggestions
+- FR-S1: When all hard gates pass, register a BUY-LIMIT suggestion (id, bl, tp, lot, cushion) and surface it below the Decision Gates as a clickable line.
+- FR-S2: Suggestion re-fires on ≥0.15% price change OR on a blocked→green gate transition (e.g., deleting a pending order unblocks Grid).
+- FR-S3: Clicking the suggestion places a BUY-LIMIT directly (no confirm) and updates status (executed/failed/dismissed) in both dashboard and Telegram.
+
+### Telegram Notifications
+- FR-T1: On a new suggestion, send a multi-line message (header + one gate per line in dashboard order) with Execute/Dismiss inline buttons.
+- FR-T2: Execute → place BUY_LIMIT, await EA result (30s), report success/fail, update buttons and dashboard.
+- FR-T3: Dismiss → mark dismissed, update buttons and dashboard.
+- FR-T4: On trailing ARMED and TRAILING STARTED, send ticket/symbol/entry/tp/trailing start-stop-step/M1/M15 trend/account.
+- FR-T5: Web floating P/L, positions and orders refresh every 5s without manual reload.
+
+### Trailing Stop (EA)
+- FR-TR1: Trailing params are price units (e.g., 15/10/1 = $15 start / $10 stop / $1 step for XAUUSD).
+- FR-TR2: Pending→active migration deletes the pending file only on successful migration; active file is retained on transient OrderSelect misses.
+- FR-TR3: Dashboard shows 🔔 (armed, SL=0) / ❇️ (started, SL>0) / ⬛ (none) per position.
+
+### Grid Distance Table
+- FR-GR1: Per-level contiguous bands: band i = [gridMin+(i-1)*step, gridMin+i*step], step=(gridMax-gridMin)/numGrids.
+- FR-GR2: Current = band_min + step*(risk/100); lower risk → nearer band_min.
+
+### Authentication & Internet Access (design pending approval)
+- FR-A1: aegis-mt4.prasanti.com login screen; Google OAuth via Cloudflare Access.
+- FR-A2: App-level allowlist (users.json); roles Admin / Fund Manager; first admin seeded from AEGIS_ADMIN_EMAIL.
+- FR-A3: MT4 reachable only with an active app session token (logout revokes it).
