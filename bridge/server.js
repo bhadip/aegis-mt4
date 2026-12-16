@@ -208,19 +208,15 @@ function calculateGrids(gridMin, gridMax, numGrids, symbol){
   const min = gridMin || 60;
   const max = gridMax || 170;
   const n = Math.max(1, numGrids || 3);
-  const baseLast = max / 1.5;
-  const baseFirst = min;
-  const step = n > 1 ? (baseLast - baseFirst) / (n - 1) : 0;
-  let riskMin = 35, riskMax = 70;
-  if(riskScoreHistory[symbol] && riskScoreHistory[symbol].length > 0){
-    const scores = riskScoreHistory[symbol].map(h => h.score);
-    riskMin = Math.min(...scores); riskMax = Math.max(...scores);
-    if(riskMax - riskMin < 35){ const mid=(riskMin+riskMax)/2; riskMin=Math.max(0,mid-17.5); riskMax=Math.min(100,mid+17.5); }
-  }
+  const totalDist = max - min;
+  const perGrid = totalDist / n;
+  const risk = riskScores[symbol] ? (riskScores[symbol].score || 50) : 50;
   const grids = [];
   for(let i=1; i<=n; i++){
-    const base = baseFirst + (i-1)*step;
-    grids.push({ level:i, base:Math.round(base), min:Math.round(base*(1+riskMin/200)), max:Math.round(base*(1+riskMax/200)), final:Math.round(base*(1+(riskScores[symbol]?riskScores[symbol].score:50)/200)) });
+    const gMin = min + (i-1)*perGrid;
+    const gMax = min + i*perGrid;
+    const gCurrent = gMin + perGrid*(risk/100);
+    grids.push({ level:i, base:Math.round((gMin+gMax)/2), min:Math.round(gMin), max:Math.round(gMax), final:Math.round(gCurrent) });
   }
   return grids;
 }
@@ -331,8 +327,7 @@ app.get('/api/news/scan', async (req,res)=>{ if(!newsConfig.enabled) return res.
 
 function makeSuggestion(text, instrument){ const s={id:Date.now().toString(),text,instrument,ts:Date.now(),status:'PENDING'}; suggestions.unshift(s); if(suggestions.length>20)suggestions.pop(); return s; }
 app.get('/api/suggestion/latest', (req,res)=> res.json(suggestions.find(s=>s.status==='PENDING')||null));
-app.post('/api/suggestion/:id/execute', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); const acct=req.body.accountId||'502563413'; const subdir=getInstanceForAccount(acct); const cfg=accountConfig.accounts[acct]||{}; if(!subdir||cfg.tradeable===false) return res.status(403).json({error:'monitoring-only'}); const cmd={id:(Date.now()+1).toString(),accountId:acct,action:'OPEN',symbol:s.instrument,type:'BUY',lots:modeState.strategy.baseLot||0.01,sl:0,tp:0,status:'PENDING',createdAt:Date.now()}; const q=commandQueues.get(acct)||[]; q.push(cmd); commandQueues.set(acct,q); pumpCommands(); s.status='EXECUTED'; res.json({status:'queued',command:cmd}); });
-app.post('/api/suggestion/:id/dismiss', (req,res)=>{ const s=suggestions.find(x=>x.id===req.params.id); if(!s) return res.status(404).json({error:'not found'}); s.status='DISMISSED'; res.json({status:'dismissed'}); });
+app.post('/api/suggestion/:id/execute',async(req,res)=>{const s=suggestions.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});const acct=req.body.accountId||'502563413';const out=await queueSuggestionOrder({id:s.id,accountId:acct,symbol:s.instrument,lots:modeState.strategy.baseLot||0.01,bl:0,tp:0,sl:0},'API',null,null);res.json(out);});
 app.get('/api/command/result', (req,res)=>{ const {accountId}=req.query; const acct=accountId||'502563413'; const subdir=getInstanceForAccount(acct); if(!subdir) return res.json(null); res.json(readJsonIn(subdir, 'command_result_'+acct+'.json')); });
 
 app.get('/api/commands', (req,res)=>{ const {accountId,lastId}=req.query; if(!accountId) return res.status(400).json({error:'accountId required'}); const q=commandQueues.get(accountId)||[]; res.json(q.find(c=>c.id>(lastId||'0'))||{}); });
@@ -639,7 +634,7 @@ function generateSuggestion(accountId, symbol, bias, trigger, gates) {
   return suggestion;
 }
 
-async function suggestionTick() {
+async function suggestionTick() { return; // ARCHIVED
   const accounts = discoverAccounts();
   for (const [acct, info] of accounts) {
     if (!info.connected) continue;
@@ -722,27 +717,7 @@ app.post('/api/suggestions/clear', (req, res) => {
   SUGGESTIONS.forEach(s => s.status = 'DISMISSED');
   res.json({ cleared: true });
 });
-app.post('/api/suggestions/:id/execute', (req, res) => {
-  const s = SUGGESTIONS.find(x => x.id === req.params.id);
-  if (!s) return res.status(404).json({ error: 'not found' });
-  const subdir = getInstanceForAccount(s.accountId);
-  const cfg = accountConfig.accounts[s.accountId] || {};
-  if (!subdir || cfg.tradeable === false) return res.status(403).json({ error: 'monitoring-only' });
-  const cmd = {
-    id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN',
-    symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
-    status: 'PENDING', createdAt: Date.now()
-  };
-  const q = commandQueues.get(s.accountId) || [];
-  q.push(cmd);
-  commandQueues.set(s.accountId, q);
-  pumpCommands();
-  pumpCommands();
-  pumpCommands();
-  pumpCommands();
-  s.status = 'EXECUTED';
-  res.json({ status: 'queued', command: cmd });
-});
+app.post('/api/suggestions/:id/execute',async(req,res)=>{const s=SUGGESTIONS.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});const out=await queueSuggestionOrder(s,'API',null,null);res.json(out);});
 app.post('/api/suggestions/:id/dismiss', (req, res) => {
   const s = SUGGESTIONS.find(x => x.id === req.params.id);
   if (!s) return res.status(404).json({ error: 'not found' });
@@ -752,74 +727,22 @@ app.post('/api/suggestions/:id/dismiss', (req, res) => {
 
 // ===== Telegram Button Handler (polling) =====
 let telegramUpdateOffset = 0;
-async function pollTelegramUpdates() {
-  if (!process.env.TELEGRAM_BOT_TOKEN) return;
-  try {
-    const url = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates?offset=${telegramUpdateOffset}&allowed_updates=["callback_query"]`;
-    const r = await fetch(url);
-    const data = await r.json();
-    if (data.ok && data.result.length > 0) {
-      for (const update of data.result) {
-        if (update.callback_query) {
-          const cb = update.callback_query;
-          const callbackData = cb.data;
-          console.log('[TELEGRAM] callback:', callbackData);
-          
-          if (callbackData.startsWith('exec_')) {
-            const suggId = callbackData.slice(5);
-            const s = SUGGESTIONS.find(x => x.id === suggId);
-            if (s) {
-              const subdir = getInstanceForAccount(s.accountId);
-              const cfg = accountConfig.accounts[s.accountId] || {};
-              if (!subdir || cfg.tradeable === false) {
-                sendTelegram('❌ Account ' + s.accountId + ' is monitoring-only.');
-              } else {
-                const cmd = {
-                  id: (Date.now() + 1).toString(), accountId: s.accountId, action: 'OPEN', symbol: s.symbol, type: 'BUY', lots: s.lots, price: s.bl, sl: s.sl, tp: s.tp,
-                  status: 'PENDING', createdAt: Date.now()
-                };
-                const q = commandQueues.get(s.accountId) || [];
-                q.push(cmd);
-                commandQueues.set(s.accountId, q);
-  pumpCommands();
-  pumpCommands();
-  pumpCommands();
-                pumpCommands();
-                s.status = 'EXECUTED';
-                console.log('[EXECUTE] Processing suggestion', s.id, 'for account', s.accountId);
-                sendTelegram('✅ Executed: ' + s.symbol + ' BL:' + s.bl.toFixed(2) + ' TP:' + s.tp.toFixed(2));
-                fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: {} })
-                });
-              }
-            }
-          } else if (callbackData.startsWith('dismiss_')) {
-            const suggId = callbackData.slice(8);
-            const s = SUGGESTIONS.find(x => x.id === suggId);
-            if (s) {
-              s.status = 'DISMISSED';
-              sendTelegram('✋ Dismissed: ' + s.symbol + ' [' + s.accountId + ']');
-              fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chat_id: cb.message.chat.id, message_id: cb.message.message_id, reply_markup: {} })
-              });
-            }
-          }
-          fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ callback_query_id: cb.id })
-          });
-        }
-        telegramUpdateOffset = update.update_id + 1;
-      }
-    }
-  } catch (e) {
-    console.error('[TELEGRAM] poll error:', e.message);
+async function pollTelegramUpdates(){
+ if(!process.env.TELEGRAM_BOT_TOKEN) return;
+ try{
+  const url=`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates?offset=${telegramUpdateOffset}&allowed_updates=["callback_query"]`;
+  const r=await fetch(url); const data=await r.json();
+  if(data.ok&&data.result.length>0){
+   for(const update of data.result){
+    telegramUpdateOffset=update.update_id+1;
+    const cb=update.callback_query; if(!cb) continue;
+    const cd=cb.data; const chatId=cb.message&&cb.message.chat&&cb.message.chat.id; const msgId=cb.message&&cb.message.message_id;
+    if(cd.startsWith('exec_')){ const s=SUGGESTIONS.find(x=>x.id===cd.slice(5)); if(s){ await queueSuggestionOrder(s,'Telegram',chatId,msgId); } }
+    else if(cd.startsWith('dismiss_')){ const s=SUGGESTIONS.find(x=>x.id===cd.slice(8)); if(s){ const msg='✋ Dismissed: '+s.symbol+' ['+s.accountId+']'; updateSuggestionStatus(s.id,'DISMISSED',msg); try{sendTelegram(msg);}catch(e){} if(chatId){try{await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'Suggestion was dismissed',callback_data:'noop'}]]}})});}catch(e){}} } }
+    try{ await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/answerCallbackQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({callback_query_id:cb.id})}); }catch(e){}
+   }
   }
+ }catch(e){console.error('[TELEGRAM] poll error:',e.message);}
 }
 setInterval(pollTelegramUpdates, 3000);
 
@@ -855,3 +778,176 @@ const server=http.createServer(app);
 const wss=new WebSocket.Server({server});
 wss.on('connection',()=>console.log('WS client connected'));
 server.listen(PORT,()=>console.log(`Aegis MT4 Bridge v${VERSION} on :${PORT}`));
+
+
+// === NEW SUGGESTION ENGINE v0.18.72 ===
+let lastSuggestionPrice = {};
+let gateState={};
+
+function runSuggestionEngineSafe(){
+ try{
+  const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+  const accounts=discoverAccounts();
+  for(const [acct,info] of accounts){
+   if(!info.connected) continue;
+   const subdir=getInstanceForAccount(acct); if(!subdir) continue;
+   const stt=readJsonIn(subdir,'state_'+acct+'.json')||{};
+   const equity=stt.equity||0; const marginLevel=stt.marginLevel||0;
+   let syms=['XAUUSD'];
+   const symPath=path.join(EA_DIR,subdir,'symbols_'+acct+'.txt');
+   if(fs.existsSync(symPath)) syms=fs.readFileSync(symPath,'utf8').split('\n').map(s=>s.trim()).filter(Boolean);
+   for(const sym of syms){
+    if(sym!=='XAUUSD') continue;
+    const gc=readJsonIn(subdir,'grid_config_'+acct+'_'+sym+'.json')||{};
+    const lr=readJsonIn(subdir,'lr_'+acct+'_'+sym+'.json')||{};
+    const setup=readJsonIn(subdir,'setup_'+acct+'.json')||{};
+    const rawRisk=riskScores[sym]; const risk=Number((rawRisk&&rawRisk.score!=null)?rawRisk.score:(rawRisk&&rawRisk.value!=null?rawRisk.value:(typeof rawRisk==='number'?rawRisk:50)));
+    const bl=parseFloat(setup.bl)||0, tp=parseFloat(setup.tp)||0, lot=parseFloat(setup.lot)||0.01, cushion=parseFloat(setup.cushion)||0;
+    const gridMin=gc.gridMin||60, gridMax=gc.gridMax||160, mult=gc.equityMultiplier||750;
+    const allPos=mergeFiles('positions_',acct), allOrd=mergeFiles('orders_',acct);
+    let usedCost=0; [...allPos,...allOrd].forEach(x=>{usedCost+=((x.lots||0.01)/0.01)*mult;});
+    const newCost=(lot/0.01)*mult;
+    const maxEntry=(lr.atl!=null&&lr.lr!=null)?(lr.atl+0.80*lr.lr):0;
+    const sameSym=[...allPos,...allOrd].filter(x=>x.symbol===sym);
+    let nearestGap=999999; sameSym.forEach(x=>{const pr=parseFloat(x.openPrice!=null?x.openPrice:x.price); if(pr>0){const g=Math.abs(pr-bl); if(g<nearestGap)nearestGap=g;}});
+    const nextLevel=sameSym.length+1; const tableGrid=(gc.grids||[]).find(g=>g.level===nextLevel); const dR=tableGrid?tableGrid.final:(gridMin+(gridMax-gridMin)*(risk/100));
+    const cd=readJsonIn(subdir,'candles_'+acct+'_'+sym+'_M15.json'); const arr=Array.isArray(cd)?cd:((cd&&cd.candles)||[]);
+    let slope=0; if(arr.length>=6){const seg=arr.slice(-6); const hi=Math.max(...seg.map(c=>c.high)), lo=Math.min(...seg.map(c=>c.low)); const range=hi-lo; slope= range>0? Math.max(-1,Math.min(1,(seg[seg.length-1].close-seg[0].close)/range)):0;}
+    const gR=risk<65, gA=bl>0&&(usedCost+newCost<=equity), gG=bl>0&&(sameSym.length===0||nearestGap>dR), gM=bl>0&&maxEntry>0&&bl<=maxEntry, gL=marginLevel>1000, gD=bl>0&&tp>0&&arr.length>=6;
+    const leftover=equity-(usedCost+newCost); const leftoverLots=mult>0?(leftover/mult)*0.01:0;
+    const cR=!gR?'❌':(risk>=60?'⚠️':'✅');
+    const cA=!gA?'❌':(leftoverLots>=0.02?'✅':'⚠️');
+    const cG=!gG?'❌':(nearestGap<dR*1.1?'⚠️':'✅');
+    const cM=!gM?'❌':((maxEntry-bl)<=maxEntry*0.02?'⚠️':'✅');
+    const cL=!gL?'❌':(marginLevel<1100?'⚠️':'✅');
+    const cD=gD?'✅':'❌';
+    const cB2=slope>0.1?'✅':(slope<-0.1?'❌':'⚠️');
+    const belowAtl=(bl>0&&lr.atl!=null&&bl<lr.atl);
+    const cB3=belowAtl?'⚠️':'✅';
+    const gates={
+     R:{color:cR,val:risk+'%'},
+     A:{color:cA,val:fmt(usedCost+newCost)+' / '+fmt(equity)},
+     G:{color:cG,val:(sameSym.length?fmt(nearestGap):'∞')+' / '+fmt(dR)},
+     M:{color:cM,val:'<= '+fmt(maxEntry)},
+     L:{color:cL,val:fmt(marginLevel)+'%'},
+     D:{color:cD,val:gD?'ok':'missing'},
+     B2:{color:cB2,val:(slope>=0?'+':'')+slope.toFixed(2)},
+     B3:{color:cB3,val:fmt(lr.atl||0)}
+    };
+    const allPass=gR&&gA&&gG&&gM&&gL&&gD;
+    const key=acct+'_'+sym;
+    const prev=gateState[key]&&gateState[key].suggestion; const prevId=prev?prev.id:null; const prevStatus=prev?prev.status:null; gateState[key]={symbol:sym,gates,suggestion:{bl,tp,lot,cushion,allPass,id:prevId||null,status:prevStatus||'PENDING'}};
+    if(allPass){
+      const last=lastSuggestionPrice[key];
+      if(!last||Math.abs(bl-last)/last>=0.0015){
+        lastSuggestionPrice[key]=bl;
+        const sid=Date.now().toString()+Math.random().toString(36).slice(2,6);
+        const sug={id:sid,accountId:acct,symbol:sym,type:'BUY_LIMIT',lots:lot,bl:bl,tp:tp,sl:0,reason:'Grid '+nextLevel+' risk'+risk,ts:Date.now(),status:'PENDING'};
+        SUGGESTIONS.unshift(sug); if(SUGGESTIONS.length>20)SUGGESTIONS.pop();
+        gateState[key].suggestion.id=sid;
+        const lines=['🎯 SUGGESTION '+sym+' ['+acct+']','Buy-Limit: '+bl+' | TP: '+tp+' | Lot: '+lot,'Risk: '+risk+'/100 | Cushion: '+cushion+'%','Data: '+gates.D.color+' '+gates.D.val,'Ceiling: '+gates.M.color+' '+gates.M.val,'Budget: '+gates.A.color+' '+gates.A.val,'Margin: '+gates.L.color+' '+gates.L.val,'Grid: '+gates.G.color+' '+gates.G.val,'Floor: '+gates.B3.color+' '+gates.B3.val,'Risk: '+gates.R.color+' '+gates.R.val,'M15 Trend: '+gates.B2.color+' '+gates.B2.val].join('\n');
+        try{ if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ sendTelegramWithButtons(lines,[{text:'✅ Execute',callback_data:'exec_'+sid},{text:'✋ Dismiss',callback_data:'dismiss_'+sid}]); } }catch(e){}
+        console.log('[ENGINE] SUGGEST',acct,sym,bl,tp,lot);
+      }
+    }
+   }
+  }
+ }catch(e){console.error('[ENGINE] Error:',e.message);}
+}
+
+setInterval(runSuggestionEngineSafe, 10000);
+
+
+// === v0.18.73: trailing status endpoint ===
+app.get('/api/trailing',(req,res)=>{
+  const accountId=req.query.accountId;
+  const subdir=getInstanceForAccount(accountId);
+  if(!subdir){res.json({tickets:[]});return;}
+  const tickets=[]; const seen={};
+  const files=['trailing_'+accountId+'.csv','trailing_pending_'+accountId+'.csv'];
+  for(const fn of files){
+    let raw='';
+    try{raw=fs.readFileSync(path.join(EA_DIR,subdir,fn),'utf8');}catch(e){continue;}
+    for(const line of raw.split('\n')){
+      const c=line.split(',');
+      const tk=parseInt(c[0]);
+      if(!isNaN(tk)&&tk>0&&!seen[tk]){seen[tk]=1;tickets.push({ticket:tk,start:+c[1]||0,stop:+c[2]||0,step:+c[3]||0,dist:+c[4]||0});}
+    }
+  }
+  res.json({tickets});
+});
+
+app.get('/api/suggestion-gates',(req,res)=>{
+  const {accountId}=req.query; const out=[];
+  for(const k in gateState){ if(k.startsWith(accountId+'_')) out.push(gateState[k]); }
+  res.json({entries:out});
+});
+
+app.post('/api/setup',(req,res)=>{
+  const {accountId}=req.body; const subdir=getInstanceForAccount(accountId);
+  if(!subdir) return res.json({ok:false});
+  const {bl,tp,lot,cushion}=req.body;
+  atomicWriteIn(subdir,'setup_'+accountId+'.json',{bl,tp,lot,cushion});
+  res.json({ok:true});
+});
+
+app.post('/api/suggestions/:id/execute-web',async(req,res)=>{const s=SUGGESTIONS.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});const out=await queueSuggestionOrder(s,'Dashboard',null,null);res.json(out);});
+app.get('/api/suggestions/:id',(req,res)=>{const s=SUGGESTIONS.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});res.json({id:s.id,status:s.status,resultMsg:s.resultMsg||''});});
+
+
+function updateSuggestionStatus(id, status, resultMsg){
+  const s=SUGGESTIONS.find(x=>x.id===id);
+  if(s){ s.status=status; if(resultMsg) s.resultMsg=resultMsg; }
+  for(const key in gateState){
+    if(gateState[key].suggestion&&gateState[key].suggestion.id===id){
+      gateState[key].suggestion.status=status;
+      if(resultMsg) gateState[key].suggestion.resultMsg=resultMsg;
+    }
+  }
+}
+
+function queueSuggestionOrder(s,sourceLabel,chatId,msgId){return new Promise(async(res)=>{
+  try{
+    const subdir=getInstanceForAccount(s.accountId); const cfg=accountConfig.accounts[s.accountId]||{};
+    if(!subdir||cfg.tradeable===false){
+      const msg='❌ Account '+s.accountId+' is monitoring-only.';
+      sendTelegram(msg);
+      updateSuggestionStatus(s.id,'FAILED',msg);
+      if(chatId){try{await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'❌ Monitoring-only',callback_data:'noop'}]]}})});}catch(e){}}
+      res({ok:false,msg}); return;
+    }
+    const cmdId=(Date.now()+1).toString();
+    const cmd={id:cmdId,accountId:s.accountId,action:'OPEN',symbol:s.symbol,type:'BUY_LIMIT',lots:s.lots,price:s.bl,sl:s.sl,tp:s.tp,trailingStart:15,trailingStop:10,trailingStep:1,status:'PENDING',createdAt:Date.now()};
+    const q=commandQueues.get(s.accountId)||[]; q.push(cmd); commandQueues.set(s.accountId,q); pumpCommands();
+    console.log('[EXECUTE] Queued command',cmdId,'for suggestion',s.id,'account',s.accountId);
+    const t0=Date.now();
+    const iv=setInterval(async()=>{
+      try{
+        // Check if order was placed by looking at orders file
+        const ordersFile='orders_'+s.accountId+'_XAUUSD.json';
+        const ordersRaw=readJsonIn(getInstanceForAccount(s.accountId),ordersFile);
+        const orders=Array.isArray(ordersRaw)?ordersRaw:(ordersRaw&&ordersRaw.orders?ordersRaw.orders:[]);
+        const matchingOrder=orders.find(o=>o.symbol===s.symbol&&Math.abs(parseFloat(o.price)-s.bl)<0.01&&parseFloat(o.lots)===s.lots);
+        if(matchingOrder){
+          clearInterval(iv);
+          const ok=true;
+          const outcome='✅ Order placed (from '+sourceLabel+'): '+s.symbol+' BL '+s.bl+' TP '+s.tp+' ticket '+matchingOrder.ticket;
+          updateSuggestionStatus(s.id,'EXECUTED',outcome);
+          try{ sendTelegram(outcome); }catch(e){console.error('[TELEGRAM] send error:',e.message);}
+          if(chatId){ try{ await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'✅ Executed (ticket '+matchingOrder.ticket+')',callback_data:'noop'}]]}})});}catch(e){console.error('[TELEGRAM] edit error:',e.message);} }
+          res({ok,msg:outcome});
+        } else if(Date.now()-t0>30000){
+          clearInterval(iv);
+          const outcome='⚠️ No EA response in 30s (from '+sourceLabel+'): '+s.symbol+' BL '+s.bl;
+          updateSuggestionStatus(s.id,'TIMEOUT',outcome);
+          try{ sendTelegram(outcome); }catch(e){}
+          if(chatId){ try{ await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'⚠️ Timeout',callback_data:'noop'}]]}})});}catch(e){} }
+          res({ok:false,msg:outcome});
+        }
+      }catch(e){console.error('[EXECUTE] poll error:',e.message);}
+    },1000);
+  }catch(e){
+    console.error('[EXECUTE] queueSuggestionOrder error:',e.message);
+    res({ok:false,msg:'Error: '+e.message});
+  }
+});}

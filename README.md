@@ -178,3 +178,15 @@ This project is for research and educational purposes only. No warranty is provi
 - [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView
 - [AEGIS](https://github.com/bhadip/aegis) by bhadip (reference architecture)
 - [linuxserver.io](https://www.linuxserver.io/) for Wine-based MT4 Docker images
+
+## Documentation
+
+Single source of truth lives in `docs/`:
+
+- `docs/CHANGELOG.md` — full revision history (all versions)
+- `docs/DESIGN.md` — system architecture (EA ↔ bridge ↔ web)
+- `docs/REQUIREMENTS.md` — functional & non-functional requirements
+- `docs/DEPLOYMENT.md` — Docker, Cloudflare Tunnel, KasmVNC notes
+
+The root `VERSION` file is the runtime version marker (read by the bridge
+health endpoint). Do not maintain separate changelog/version files in root.

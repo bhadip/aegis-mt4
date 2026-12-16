@@ -1,12 +1,26 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="manifest" href="/manifest.json">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aegis MT4</title>
 <link rel="icon" href="img/favicon.ico">
-<link rel="stylesheet" href="css/style.css?v=0.18.71">
+<link rel="stylesheet" href="css/style.css?v=0.18.73">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-</head>
+<style>
+.gate-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin:6px 0}
+.gate-cell{display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:6px;font-size:11px;border:1px solid #2a3a4a;background:#111927;overflow:hidden}
+.gate-cell b{min-width:44px;font-size:11px;flex:none}
+.gate-val{flex:1;font-size:10px;color:#9ca3af;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gate-cell em{margin-left:auto;font-style:normal;font-weight:600;font-size:11px}
+.gate-cell.ok{border-color:#16a34a}.gate-cell.ok .gate-emoji{color:#4ade80}
+.gate-cell.warn{border-color:#ca8a04}.gate-cell.warn .gate-emoji{color:#facc15}
+.gate-cell.fail{border-color:#dc2626}.gate-cell.fail .gate-emoji{color:#f87171}
+.gate-emoji{font-size:13px;flex:none}
+.gate-dot{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+.gate-sug{margin-top:6px;padding:8px;background:#0d1520;border:1px solid #16a34a;border-radius:6px;color:#4ade80;font-size:13px}
+.pos-tbl td{white-space:nowrap}
+</style></head>
 <body>
 
 <header id="main-header">
@@ -146,6 +160,7 @@
       <div class="details-inner">
         <div id="positions-view">
           <div class="panel"><h3>Open Positions <span id="sim-pos-tag" style="color:#ef4444;font-size:0.8rem;display:none;">SIMULATED</span></h3><div id="positions-table" class="sortable-table"></div></div>
+          <div class="panel"><h3>Decision Gates</h3><div id="gates-strip"></div></div>
           <div class="panel"><h3>Pending Orders</h3><div id="orders-table" class="sortable-table"></div></div>
         </div>
         <div id="news-view" style="display:none;"><div class="panel"><h3 id="news-detail-title">News Detail</h3><div id="news-detail-content" class="data-list"></div></div></div>
@@ -174,6 +189,6 @@
 </div>
   </div>
 </div>
-<script src="js/app.js?v=0.18.71"></script>
+<script src="js/app.js?v=0.18.92"></script>
 </body>
 </html>
