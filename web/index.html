@@ -5,7 +5,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aegis MT4</title>
 <link rel="icon" href="img/favicon.ico">
-<link rel="stylesheet" href="css/style.css?v=0.18.73">
+<link rel="stylesheet" href="css/style.css?v=0.19.29">
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 .gate-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin:6px 0}
@@ -77,9 +77,18 @@
       <h3>Trade Setup</h3>
       <label>MT4 Instance</label><select id="account-id-select" style="margin-bottom:0.5rem;"></select>
       <label>Lot Size <span class="badge">Default: 0.01</span></label><input type="number" id="lot-size" step="0.01" min="0.01" max="1.00" value="0.01">
-      <label>Take Profit <span class="hint-inline">(drag line)</span></label><input type="number" id="take-profit" step="0.01" value="0.00">
-      <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label><input type="number" id="buy-limit" step="0.01" value="0.00">
+      <label>Take Profit <span class="hint-inline">(drag line)</span></label><input type="number" id="take-profit" step="0.01" value="">
+      <label>Buy-Limit Price <span class="hint-inline">(drag line)</span></label><input type="number" id="buy-limit" step="0.01" value="">
       <label>Target Profit ($)</label><input type="text" id="target-profit" readonly value="0.00" style="background:#1e293b;color:#10b981;font-weight:600;">
+    <div class="trailing-defaults" style="margin-top:10px;border-top:1px solid #2a3a4a;padding-top:10px">
+      <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">Trailing defaults (new orders)</div>
+      <label style="font-size:10px;color:#9ca3af;display:block">Start ($)</label>
+      <input id="trailing-start" type="number" value="15" step="1" min="0" style="width:100%;padding:5px 7px;font-size:12px;background:#1f2a3a;border:1px solid #2a3a4a;border-radius:4px;color:#fff;margin-bottom:6px">
+      <label style="font-size:10px;color:#9ca3af;display:block">Stop ($)</label>
+      <input id="trailing-stop" type="number" value="10" step="1" min="0" style="width:100%;padding:5px 7px;font-size:12px;background:#1f2a3a;border:1px solid #2a3a4a;border-radius:4px;color:#fff;margin-bottom:6px">
+      <label style="font-size:10px;color:#9ca3af;display:block">Step ($)</label>
+      <input id="trailing-step" type="number" value="1" step="1" min="0" style="width:100%;padding:5px 7px;font-size:12px;background:#1f2a3a;border:1px solid #2a3a4a;border-radius:4px;color:#fff">
+    </div>
       <label>Cushion <span id="cushion-display" style="color:var(--accent);font-weight:600;">0%</span></label>
       <p class="hint">Lot resets to 0.01 after order placement.</p>
       <div class="button-row"><button id="reset-lines" class="btn-secondary" disabled>↻ Setup</button><button id="place-order" class="btn-primary" disabled>Order+Monitor</button></div>
@@ -189,6 +198,6 @@
 </div>
   </div>
 </div>
-<script src="js/app.js?v=0.18.92"></script>
+<script src="js/app.js?v=0.19.29"></script>
 </body>
 </html>

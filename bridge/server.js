@@ -1,4 +1,5 @@
-const express = require('express');
+const express = require('express')
+const auth=require('./auth');;
 const http = require('http');
 const WebSocket = require('ws');
 const path = require('path');
@@ -35,10 +36,13 @@ let gridSettings = {};
 try { const lm = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'mode.json'),'utf8')); if(lm.mode) modeState.mode = lm.mode; if(lm.strategy) modeState.strategy = Object.assign({}, modeState.strategy, lm.strategy); } catch(_){}
 try { newsConfig = Object.assign(newsConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'news.json'),'utf8'))); } catch(_){}
 try { accountConfig = Object.assign(accountConfig, JSON.parse(fs.readFileSync(path.join(DATA_DIR,'accounts.json'),'utf8'))); } catch(_){}
+
+
 try { marginAlertState = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'margin_alerts.json'),'utf8')); } catch(_){}
 try { gridSettings = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'grid-settings.json'),'utf8')); } catch(_){}
 try { const saved = JSON.parse(fs.readFileSync(path.join(DATA_DIR,'alerts.json'),'utf8')); if(Array.isArray(saved)) alerts.push(...saved); } catch(_){}
 function saveJson(name, obj){ try { fs.writeFileSync(path.join(DATA_DIR,name), JSON.stringify(obj)); } catch(e){} }
+function loadJson(name, def){ try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR,name),'utf8')); } catch(e){ return def; } }
 
 function getSubdirs(){ try { return fs.readdirSync(EA_DIR).filter(f=>fs.statSync(path.join(EA_DIR,f)).isDirectory()); } catch(e){ return []; } }
 function listFilesIn(subdir){ try { return fs.readdirSync(path.join(EA_DIR,subdir)).filter(f=>f.endsWith('.json')); } catch(e){ return []; } }
@@ -521,6 +525,9 @@ setInterval(checkCommandResults, 3000);
 
 // ===== Suggestion Engine (v0.18.10) =====
 const SUGGESTIONS = [];
+let riskThresholds=loadJson('risk-thresholds.json',{});
+let trailingDefaults=loadJson('trailing-defaults.json',{});
+let seenCallbacks=new Set();
 const SUGGESTION_LEDGER = path.join(DATA_DIR, 'suggestion_ledger.json');
 function readSuggestionLedger() { try { return JSON.parse(fs.readFileSync(SUGGESTION_LEDGER, 'utf8')); } catch(e) { return { sent: [] }; } }
 function writeSuggestionLedger(l) { try { fs.writeFileSync(SUGGESTION_LEDGER, JSON.stringify(l)); } catch(e) {} }
@@ -730,15 +737,36 @@ let telegramUpdateOffset = 0;
 async function pollTelegramUpdates(){
  if(!process.env.TELEGRAM_BOT_TOKEN) return;
  try{
-  const url=`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/getUpdates?offset=${telegramUpdateOffset}&allowed_updates=["callback_query"]`;
+  const url='https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/getUpdates?offset='+telegramUpdateOffset+'&allowed_updates=["callback_query"]';
   const r=await fetch(url); const data=await r.json();
-  if(data.ok&&data.result.length>0){
+  if(data.ok&&data.result&&data.result.length>0){
    for(const update of data.result){
     telegramUpdateOffset=update.update_id+1;
     const cb=update.callback_query; if(!cb) continue;
-    const cd=cb.data; const chatId=cb.message&&cb.message.chat&&cb.message.chat.id; const msgId=cb.message&&cb.message.message_id;
-    if(cd.startsWith('exec_')){ const s=SUGGESTIONS.find(x=>x.id===cd.slice(5)); if(s){ await queueSuggestionOrder(s,'Telegram',chatId,msgId); } }
-    else if(cd.startsWith('dismiss_')){ const s=SUGGESTIONS.find(x=>x.id===cd.slice(8)); if(s){ const msg='✋ Dismissed: '+s.symbol+' ['+s.accountId+']'; updateSuggestionStatus(s.id,'DISMISSED',msg); try{sendTelegram(msg);}catch(e){} if(chatId){try{await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'Suggestion was dismissed',callback_data:'noop'}]]}})});}catch(e){}} } }
+    if(!seenCallbacks) seenCallbacks=new Set();
+    if(seenCallbacks.has(cb.id)) continue;
+    seenCallbacks.add(cb.id);
+    const cd=cb.data||'';
+    const chatId=cb.message&&cb.message.chat&&cb.message.chat.id;
+    const msgId=cb.message&&cb.message.message_id;
+    if(cd.startsWith('exec_')){ try{ const s=SUGGESTIONS.find(x=>x.id===cd.slice(5)); if(s){ await queueSuggestionOrder(s,'Telegram',chatId,msgId); } }catch(e){console.error('[TELEGRAM] exec error:',e.message);} }
+    else if(cd.startsWith('dismiss_')){ try{
+      const suggId=cd.slice(8);
+      const found=findSuggestionAnywhere(suggId);
+      const ts=Date.now();
+      const t=new Date(ts).toLocaleTimeString('en-GB',{hour12:false,timeZone:'Asia/Singapore'});
+      let sym='?', acct='';
+      if(found){
+        const o=found.obj;
+        o.status='DISMISSED'; o.dismissedAt=ts; o.dismissedBy='Telegram';
+        sym=o.symbol||'?'; acct=o.accountId||'';
+        updateSuggestionStatus(suggId,'DISMISSED','✋ Dismissed from Telegram · '+t);
+        for(const key in gateState){ const g=gateState[key]; if(g&&g.suggestion&&g.suggestion.id===suggId){ g.suggestion.status='DISMISSED'; g.suggestion.dismissedAt=ts; g.suggestion.dismissedBy='Telegram'; } }
+      }
+      const msg='✋ Dismissed from Telegram: '+sym+' ['+acct+'] · '+t;
+      try{ sendTelegram(msg); }catch(e){console.error('[TELEGRAM] dismiss send error:',e.message);}
+      if(chatId){ try{ await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/editMessageReplyMarkup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chatId,message_id:msgId,reply_markup:{inline_keyboard:[[{text:'✋ Dismissed · '+t,callback_data:'noop'}]]}})}); }catch(e){} }
+    }catch(e){console.error('[TELEGRAM] dismiss error:',e.message);} }
     try{ await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/answerCallbackQuery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({callback_query_id:cb.id})}); }catch(e){}
    }
   }
@@ -782,6 +810,7 @@ server.listen(PORT,()=>console.log(`Aegis MT4 Bridge v${VERSION} on :${PORT}`));
 
 // === NEW SUGGESTION ENGINE v0.18.72 ===
 let lastSuggestionPrice = {};
+let lastSuggestionTime = {};
 let gateState={};
 
 function runSuggestionEngineSafe(){
@@ -797,11 +826,11 @@ function runSuggestionEngineSafe(){
    const symPath=path.join(EA_DIR,subdir,'symbols_'+acct+'.txt');
    if(fs.existsSync(symPath)) syms=fs.readFileSync(symPath,'utf8').split('\n').map(s=>s.trim()).filter(Boolean);
    for(const sym of syms){
-    if(sym!=='XAUUSD') continue;
+    if(!['XAUUSD','.ND-'].includes(sym)) continue;
     const gc=readJsonIn(subdir,'grid_config_'+acct+'_'+sym+'.json')||{};
     const lr=readJsonIn(subdir,'lr_'+acct+'_'+sym+'.json')||{};
     const setup=readJsonIn(subdir,'setup_'+acct+'.json')||{};
-    const rawRisk=riskScores[sym]; const risk=Number((rawRisk&&rawRisk.score!=null)?rawRisk.score:(rawRisk&&rawRisk.value!=null?rawRisk.value:(typeof rawRisk==='number'?rawRisk:50)));
+    const rawRisk=riskScores[sym]; let risk=Number((rawRisk&&rawRisk.score!=null)?rawRisk.score:(rawRisk&&rawRisk.value!=null?rawRisk.value:(typeof rawRisk==='number'?rawRisk:50))); const riskThr=riskThresholds[sym]!=null?riskThresholds[sym]:65;
     const bl=parseFloat(setup.bl)||0, tp=parseFloat(setup.tp)||0, lot=parseFloat(setup.lot)||0.01, cushion=parseFloat(setup.cushion)||0;
     const gridMin=gc.gridMin||60, gridMax=gc.gridMax||160, mult=gc.equityMultiplier||750;
     const allPos=mergeFiles('positions_',acct), allOrd=mergeFiles('orders_',acct);
@@ -813,7 +842,7 @@ function runSuggestionEngineSafe(){
     const nextLevel=sameSym.length+1; const tableGrid=(gc.grids||[]).find(g=>g.level===nextLevel); const dR=tableGrid?tableGrid.final:(gridMin+(gridMax-gridMin)*(risk/100));
     const cd=readJsonIn(subdir,'candles_'+acct+'_'+sym+'_M15.json'); const arr=Array.isArray(cd)?cd:((cd&&cd.candles)||[]);
     let slope=0; if(arr.length>=6){const seg=arr.slice(-6); const hi=Math.max(...seg.map(c=>c.high)), lo=Math.min(...seg.map(c=>c.low)); const range=hi-lo; slope= range>0? Math.max(-1,Math.min(1,(seg[seg.length-1].close-seg[0].close)/range)):0;}
-    const gR=risk<65, gA=bl>0&&(usedCost+newCost<=equity), gG=bl>0&&(sameSym.length===0||nearestGap>dR), gM=bl>0&&maxEntry>0&&bl<=maxEntry, gL=marginLevel>1000, gD=bl>0&&tp>0&&arr.length>=6;
+    const gR=risk<riskThr, gA=bl>0&&(usedCost+newCost<=equity), gG=bl>0&&(sameSym.length===0||nearestGap>dR), gM=bl>0&&maxEntry>0&&bl<=maxEntry, gL=marginLevel>1000, gD=bl>0&&tp>0&&arr.length>=6;
     const leftover=equity-(usedCost+newCost); const leftoverLots=mult>0?(leftover/mult)*0.01:0;
     const cR=!gR?'❌':(risk>=60?'⚠️':'✅');
     const cA=!gA?'❌':(leftoverLots>=0.02?'✅':'⚠️');
@@ -829,23 +858,23 @@ function runSuggestionEngineSafe(){
      A:{color:cA,val:fmt(usedCost+newCost)+' / '+fmt(equity)},
      G:{color:cG,val:(sameSym.length?fmt(nearestGap):'∞')+' / '+fmt(dR)},
      M:{color:cM,val:'<= '+fmt(maxEntry)},
-     L:{color:cL,val:fmt(marginLevel)+'%'},
+     L:{color:cL,val:marginLevel>=99999?'∞':fmt(marginLevel)+'%'},
      D:{color:cD,val:gD?'ok':'missing'},
      B2:{color:cB2,val:(slope>=0?'+':'')+slope.toFixed(2)},
      B3:{color:cB3,val:fmt(lr.atl||0)}
     };
     const allPass=gR&&gA&&gG&&gM&&gL&&gD;
     const key=acct+'_'+sym;
-    const prev=gateState[key]&&gateState[key].suggestion; const prevId=prev?prev.id:null; const prevStatus=prev?prev.status:null; gateState[key]={symbol:sym,gates,suggestion:{bl,tp,lot,cushion,allPass,id:prevId||null,status:prevStatus||'PENDING'}};
+    const prev=gateState[key]&&gateState[key].suggestion; const prevId=prev?prev.id:null; const prevStatus=prev?prev.status:null; const keepStatus=prevStatus==='DISMISSED'?prevStatus:(prevStatus||'PENDING'); const keepDismissedAt=prevStatus==='DISMISSED'?(prev.dismissedAt||null):null; const keepDismissedBy=prevStatus==='DISMISSED'?(prev.dismissedBy||null):null; gateState[key]={symbol:sym,gates,suggestion:{bl,tp,lot,cushion,allPass,id:prevId||null,status:keepStatus,dismissedAt:keepDismissedAt,dismissedBy:keepDismissedBy}};
     if(allPass){
       const last=lastSuggestionPrice[key];
-      if(!last||Math.abs(bl-last)/last>=0.0015){
-        lastSuggestionPrice[key]=bl;
+      const lastSend=lastSuggestionTime[key]||0; if((!last||Math.abs(bl-last)/last>=0.0015)&&(Date.now()-lastSend>60000)){ if(gateState[key].suggestion.status==='DISMISSED'){ gateState[key].suggestion.status='PENDING'; gateState[key].suggestion.dismissedAt=null; gateState[key].suggestion.dismissedBy=null; }
+        lastSuggestionPrice[key]=bl; lastSuggestionTime[key]=Date.now();
         const sid=Date.now().toString()+Math.random().toString(36).slice(2,6);
         const sug={id:sid,accountId:acct,symbol:sym,type:'BUY_LIMIT',lots:lot,bl:bl,tp:tp,sl:0,reason:'Grid '+nextLevel+' risk'+risk,ts:Date.now(),status:'PENDING'};
         SUGGESTIONS.unshift(sug); if(SUGGESTIONS.length>20)SUGGESTIONS.pop();
         gateState[key].suggestion.id=sid;
-        const lines=['🎯 SUGGESTION '+sym+' ['+acct+']','Buy-Limit: '+bl+' | TP: '+tp+' | Lot: '+lot,'Risk: '+risk+'/100 | Cushion: '+cushion+'%','Data: '+gates.D.color+' '+gates.D.val,'Ceiling: '+gates.M.color+' '+gates.M.val,'Budget: '+gates.A.color+' '+gates.A.val,'Margin: '+gates.L.color+' '+gates.L.val,'Grid: '+gates.G.color+' '+gates.G.val,'Floor: '+gates.B3.color+' '+gates.B3.val,'Risk: '+gates.R.color+' '+gates.R.val,'M15 Trend: '+gates.B2.color+' '+gates.B2.val].join('\n');
+        const lines=['🎯 SUGGESTION '+sym+' ['+acct+']','Buy-Limit: '+bl+' | TP: '+tp+' | Lot: '+lot,'Risk: '+risk+'/100 | Cushion: '+cushion+'%','Data: '+gates.D.color+' '+gates.D.val,'Ceiling: '+gates.M.color+' '+gates.M.val,'Budget: '+gates.A.color+' '+gates.A.val,'Margin: '+gates.L.color+' '+gates.L.val,'Grid: '+gates.G.color+' '+gates.G.val,'Floor: '+gates.B3.color+' '+gates.B3.val,'Risk: '+gates.R.color+' '+gates.R.val+' (≤'+riskThr+')','M15 Trend: '+gates.B2.color+' '+gates.B2.val].join('\n');
         try{ if(process.env.TELEGRAM_BOT_TOKEN&&newsConfig.telegramAlert){ sendTelegramWithButtons(lines,[{text:'✅ Execute',callback_data:'exec_'+sid},{text:'✋ Dismiss',callback_data:'dismiss_'+sid}]); } }catch(e){}
         console.log('[ENGINE] SUGGEST',acct,sym,bl,tp,lot);
       }
@@ -891,9 +920,22 @@ app.post('/api/setup',(req,res)=>{
   res.json({ok:true});
 });
 
-app.post('/api/suggestions/:id/execute-web',async(req,res)=>{const s=SUGGESTIONS.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});const out=await queueSuggestionOrder(s,'Dashboard',null,null);res.json(out);});
+app.post('/api/suggestions/:id/execute-web',async(req,res)=>{
+  const s=SUGGESTIONS.find(x=>x.id===req.params.id);
+  if(!s) return res.status(404).json({ok:false,msg:'not found'});
+  const out=await queueSuggestionOrder(s,'Dashboard',null,null);
+  res.json(out);
+});
 app.get('/api/suggestions/:id',(req,res)=>{const s=SUGGESTIONS.find(x=>x.id===req.params.id);if(!s)return res.status(404).json({error:'not found'});res.json({id:s.id,status:s.status,resultMsg:s.resultMsg||''});});
 
+
+
+function findSuggestionAnywhere(id){
+  const s=SUGGESTIONS.find(x=>x.id===id);
+  if(s) return {obj:s,store:'SUGGESTIONS'};
+  for(const key in gateState){ const g=gateState[key]; if(g&&g.suggestion&&g.suggestion.id===id) return {obj:g.suggestion,store:'gateState',key}; }
+  return null;
+}
 
 function updateSuggestionStatus(id, status, resultMsg){
   const s=SUGGESTIONS.find(x=>x.id===id);
@@ -917,7 +959,7 @@ function queueSuggestionOrder(s,sourceLabel,chatId,msgId){return new Promise(asy
       res({ok:false,msg}); return;
     }
     const cmdId=(Date.now()+1).toString();
-    const cmd={id:cmdId,accountId:s.accountId,action:'OPEN',symbol:s.symbol,type:'BUY_LIMIT',lots:s.lots,price:s.bl,sl:s.sl,tp:s.tp,trailingStart:15,trailingStop:10,trailingStep:1,status:'PENDING',createdAt:Date.now()};
+    const setup=readJsonIn(subdir,'setup_'+s.accountId+'.json')||{};const td=trailingDefaults[s.symbol]||{};const tStart=td.start!=null?td.start:(parseFloat(setup.trailingStart)||15);const tStop=td.stop!=null?td.stop:(parseFloat(setup.trailingStop)||10);const tStep=td.step!=null?td.step:(parseFloat(setup.trailingStep)||1);const cmd={id:cmdId,accountId:s.accountId,action:'OPEN',symbol:s.symbol,type:'BUY_LIMIT',lots:s.lots,price:s.bl,sl:s.sl,tp:s.tp,trailingStart:tStart,trailingStop:tStop,trailingStep:tStep,status:'PENDING',createdAt:Date.now()};
     const q=commandQueues.get(s.accountId)||[]; q.push(cmd); commandQueues.set(s.accountId,q); pumpCommands();
     console.log('[EXECUTE] Queued command',cmdId,'for suggestion',s.id,'account',s.accountId);
     const t0=Date.now();
@@ -951,3 +993,37 @@ function queueSuggestionOrder(s,sourceLabel,chatId,msgId){return new Promise(asy
     res({ok:false,msg:'Error: '+e.message});
   }
 });}
+
+app.post('/api/trailing/update',(req,res)=>{
+  console.log('[TRAILING-UPDATE] hit', JSON.stringify(req.body));
+  const {accountId,mode,key,start,stop,step,symbol}=req.body; const subdir=getInstanceForAccount(accountId);
+  if(!subdir) return res.json({ok:false,msg:'no instance'});
+  const file = mode==='pending' ? 'trailing_pending_'+accountId+'.csv' : 'trailing_'+accountId+'.csv';
+  const fp=path.join(EA_DIR,subdir,file);
+  let raw=''; try{ raw=fs.readFileSync(fp,'utf8'); }catch(e){ return res.json({ok:false,msg:'no file'}); }
+  const lines=raw.split(/\r?\n/).filter(l=>l.trim());
+  let found=false;
+  const out=lines.map(line=>{ const c=line.split(',');
+    if(mode==='pending'){ if(String(parseInt(c[0]))===String(key)){ c[1]=start;c[2]=stop;c[3]=step;found=true; } }
+    else { if(String(parseInt(c[0]))===String(key)){ c[1]=start;c[2]=stop;c[3]=step;found=true; } }
+    return c.join(','); });
+  if(!found){ if(mode==='pending'){ out.push(key+','+start+','+stop+','+step); } else { out.push(key+','+start+','+stop+','+step+',0.0'); } }
+  try{ fs.writeFileSync(fp,out.join('\n')+'\n'); return res.json({ok:true}); }catch(e){ return res.json({ok:false,msg:e.message}); }
+});
+app.post('/api/risk-threshold',(req,res)=>{const {symbol,value}=req.body;if(value==null||value===''){delete riskThresholds[symbol];}else{riskThresholds[symbol]=Math.max(0,Math.min(100,Number(value)));}saveJson('risk-thresholds.json',riskThresholds);res.json({ok:true,thresholds:riskThresholds});});
+app.get('/api/risk-thresholds',(req,res)=>{res.json({thresholds:riskThresholds});});
+app.get('/api/trailing-defaults',(req,res)=>{res.json({defaults:trailingDefaults});});
+app.post('/api/trailing-defaults',(req,res)=>{const {symbol,start,stop,step}=req.body;if(symbol){trailingDefaults[symbol]={start:parseFloat(start)||15,stop:parseFloat(stop)||10,step:parseFloat(step)||1};saveJson('trailing-defaults.json',trailingDefaults);}res.json({ok:true,defaults:trailingDefaults});});
+app.get('/api/setup',(req,res)=>{const {accountId}=req.query;const subdir=getInstanceForAccount(accountId);if(!subdir)return res.json({});res.json(readJsonIn(subdir,'setup_'+accountId+'.json')||{});});
+
+// Delete any registered webhook so getUpdates can receive callback_query (Dismiss/Execute)
+(async function(){ try{ if(process.env.TELEGRAM_BOT_TOKEN){ const r=await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/deleteWebhook'); const j=await r.json(); console.log('[TG] deleteWebhook ->', j.ok, j.description||''); } }catch(e){ console.error('[TG] deleteWebhook error:', e.message); } })();
+
+app.get('/api/trailing/full',(req,res)=>{
+  const accountId=req.query.accountId; const subdir=getInstanceForAccount(accountId);
+  if(!subdir) return res.json({active:[],pending:[]});
+  const active=[], pending=[];
+  try{ fs.readFileSync(path.join(EA_DIR,subdir,'trailing_'+accountId+'.csv'),'utf8').split(/\r?\n/).forEach(line=>{ const c=line.split(','); if(c[0]&&/^\d+$/.test(c[0].trim())) active.push({ticket:parseInt(c[0]),start:+c[1]||0,stop:+c[2]||0,step:+c[3]||0,dist:+c[4]||0}); }); }catch(e){}
+  try{ fs.readFileSync(path.join(EA_DIR,subdir,'trailing_pending_'+accountId+'.csv'),'utf8').split(/\r?\n/).forEach(line=>{ const c=line.split(','); if(c[0]&&c[0].trim()){const t=parseInt(c[0]);pending.push({ticket:isNaN(t)?null:t,symbol:c[0].trim(),start:+c[1]||0,stop:+c[2]||0,step:+c[3]||0});} }); }catch(e){}
+  res.json({active,pending});
+});

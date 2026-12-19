@@ -353,3 +353,39 @@ header { display: flex; align-items: center; gap: 1rem; padding: 0.5rem 1rem; ba
 .header-right { flex: 0 0 auto; min-width: 250px; text-align: right; border-left: 1px solid #1e293b; padding-left: 1rem; }
 .header-events .ev-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .header-events b { color: #e5e7eb; }
+/* AEGIS-MOBILE-HEADER-BF */
+@media (max-width:900px){
+  #main-header{
+    display:block !important;
+    flex-wrap:unset !important;
+    flex-direction:unset !important;
+    overflow:visible !important;
+    position:static !important;
+    min-height:0 !important;
+    height:auto !important;
+    width:100% !important;
+    box-sizing:border-box !important;
+    padding:8px 10px !important;
+    background:#0f172a !important;
+    border-bottom:1px solid #1e293b !important;
+    z-index:auto !important;
+  }
+  #main-header *{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
+  .header-left,.header-center,.header-right,.header-left-col,.header-right-col,.header-events{
+    display:block !important;
+    width:100% !important;
+    min-width:0 !important;
+    flex:0 0 auto !important;
+    border-left:none !important;
+    padding-left:0 !important;
+    text-align:left !important;
+    margin:4px 0 !important;
+  }
+  .header-left{ display:flex !important; flex-wrap:wrap !important; align-items:center !important; gap:6px 10px !important; }
+  .header-center{ display:flex !important; flex-wrap:wrap !important; gap:6px !important; }
+  .header-events .ev-line{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; max-width:100% !important; }
+  .header-right{ min-width:0 !important; }
+  .header-right-col{ min-width:0 !important; }
+  .header-left-col{ min-width:0 !important; }
+  #main-header .header-btn{ font-size:0.78rem !important; padding:0.35rem 0.6rem !important; }
+}
